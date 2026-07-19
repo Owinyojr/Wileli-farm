@@ -1,0 +1,3150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wileli Farm Management System</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Serif+Display:ital@0;1&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<!-- Firebase SDK -->
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+  import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+  import { getFirestore, doc, getDoc, setDoc, updateDoc, collection, addDoc, getDocs, onSnapshot, query, orderBy, limit, serverTimestamp, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyCgg3RuYdpSjENZ9epd3L0IQQRukIJr8pQ",
+    authDomain: "wileli--farm.firebaseapp.com",
+    projectId: "wileli--farm",
+    storageBucket: "wileli--farm.firebasestorage.app",
+    messagingSenderId: "17478735972",
+    appId: "1:17478735972:web:1d5a177448a77397b5e771"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+
+  // Expose to global scope for non-module JS
+  window._fbAuth = auth;
+  window._fbDb = db;
+  window._fbFns = { signInWithEmailAndPassword, signOut, onAuthStateChanged, doc, getDoc, setDoc, updateDoc, collection, addDoc, getDocs, onSnapshot, query, orderBy, limit, serverTimestamp, writeBatch };
+  window._fbReady = true;
+
+  // Wait for DOM then wire auth state listener
+  function wireAuth(){
+    onAuthStateChanged(auth, user => {
+      if(user && !window._appLoggedIn){ _completeLoginByEmail(user.email); }
+      if(!user){ window._appLoggedIn = false; }
+    });
+  }
+  if(document.readyState==='loading'){ document.addEventListener('DOMContentLoaded', wireAuth); }
+  else { wireAuth(); }
+</script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --green:#1a6e45;--green-light:#e8f5ee;--green-mid:#2d9460;
+  --amber:#c97d1a;--amber-light:#fef3e2;
+  --blue:#1a5c8a;--blue-light:#e6f1fa;
+  --coral:#c94040;--coral-light:#fde8e8;
+  --purple:#5a3db0;--purple-light:#ede8fc;
+  --bg:#f4f1eb;--card:#fff;--text:#1c1c1a;--muted:#6b6860;--border:#e0ddd6;--nav:#1a1a17;
+}
+/* LOGIN */
+#login-screen{position:fixed;inset:0;background:linear-gradient(135deg,#1a1a17 0%,#1a3a2a 100%);display:flex;align-items:center;justify-content:center;z-index:9999}
+#login-screen.hidden{display:none}
+.login-box{background:#fff;border-radius:16px;padding:40px 36px;width:380px;max-width:94vw}
+.login-logo{font-family:'DM Serif Display',serif;font-size:26px;color:var(--nav);margin-bottom:4px}
+.login-sub{font-size:12px;color:var(--muted);margin-bottom:28px}
+.login-label{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);display:block;margin-bottom:5px}
+.login-input{width:100%;border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-family:'DM Sans',sans-serif;font-size:13px;color:var(--text);outline:none;margin-bottom:14px}
+.login-input:focus{border-color:var(--green-mid)}
+.login-btn{width:100%;background:var(--green-mid);color:#fff;border:none;border-radius:8px;padding:11px;font-family:'DM Sans',sans-serif;font-size:14px;font-weight:600;cursor:pointer;margin-top:4px}
+.login-btn:hover{background:var(--green)}
+.login-error{background:var(--coral-light);color:var(--coral);font-size:12px;padding:8px 12px;border-radius:6px;margin-bottom:12px;display:none}
+.demo-users{margin-top:18px;padding-top:16px;border-top:1px solid var(--border);font-size:11px;color:var(--muted)}
+.demo-users b{color:var(--text);display:block;margin-bottom:6px}
+.utag{display:inline-flex;align-items:center;gap:5px;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:4px 9px;margin:3px 2px;font-size:11px;cursor:pointer}
+.utag:hover{border-color:var(--green-mid);color:var(--green)}
+.role-badge{font-size:9px;font-weight:600;padding:1px 5px;border-radius:4px}
+.rb-admin{background:#e8f5ee;color:var(--green)}
+.rb-milk{background:#e6f1fa;color:var(--blue)}
+.rb-feed{background:#fef3e2;color:var(--amber)}
+.rb-vet{background:#fde8e8;color:var(--coral)}
+
+/* LAYOUT */
+body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;display:flex;font-size:14px}
+.sidebar{width:220px;min-width:220px;background:var(--nav);display:flex;flex-direction:column;position:fixed;top:0;left:0;height:100vh;z-index:100}
+.logo{padding:20px 18px 16px;border-bottom:1px solid rgba(255,255,255,.1);display:flex;align-items:center;justify-content:space-between;gap:10px}
+.sidebar-close-btn{display:none;background:none;border:none;color:rgba(255,255,255,.6);cursor:pointer;padding:4px;flex-shrink:0}
+.sidebar-close-btn:hover{color:#fff}
+.sidebar-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:99}
+.sidebar-overlay.open{display:block}
+.hamburger-btn{display:none;background:none;border:none;color:var(--text);cursor:pointer;padding:6px;margin-right:2px;flex-shrink:0}
+.logo-title{font-family:'DM Serif Display',serif;color:#fff;font-size:19px}
+.logo-sub{font-size:10px;color:rgba(255,255,255,.35);letter-spacing:.08em;text-transform:uppercase;margin-top:3px}
+.nav{padding:10px 0;flex:1;overflow-y:auto}
+.nav-section{font-size:9px;color:rgba(255,255,255,.28);letter-spacing:.1em;text-transform:uppercase;padding:14px 18px 5px}
+.nav-item{display:flex;align-items:center;gap:10px;padding:9px 18px;color:rgba(255,255,255,.58);cursor:pointer;transition:.15s;font-size:13px;border-left:3px solid transparent}
+.nav-item:hover{color:#fff;background:rgba(255,255,255,.06)}
+.nav-item.active{color:#fff;background:rgba(255,255,255,.1);border-left:3px solid var(--green-mid)}
+.nav-item svg{width:15px;height:15px;opacity:.7;flex-shrink:0}
+.nav-item.active svg{opacity:1}
+.nav-badge{margin-left:auto;background:var(--coral);color:#fff;font-size:9px;padding:1px 5px;border-radius:8px;font-weight:600}
+.nav-item.hidden-nav{display:none}
+.sidebar-bottom{padding:14px 18px;border-top:1px solid rgba(255,255,255,.08)}
+.user-chip{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.user-avatar{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px;font-weight:600;flex-shrink:0}
+.user-name{color:rgba(255,255,255,.85);font-size:12px;font-weight:500}
+.user-role{color:rgba(255,255,255,.35);font-size:10px}
+.logout-btn{width:100%;background:rgba(255,255,255,.06);color:rgba(255,255,255,.45);border:1px solid rgba(255,255,255,.1);border-radius:6px;padding:6px;font-family:'DM Sans',sans-serif;font-size:11px;cursor:pointer}
+.logout-btn:hover{background:rgba(255,255,255,.12);color:#fff}
+
+.main{flex:1;margin-left:220px;overflow:auto}
+.topbar{background:var(--card);border-bottom:1px solid var(--border);padding:14px 24px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:10;gap:10px;flex-wrap:wrap}
+.topbar-left{display:flex;align-items:center;gap:4px;min-width:0}
+.topbar-left .page-title{font-family:'DM Serif Display',serif;font-size:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.topbar-left .page-sub{font-size:11px;color:var(--muted);margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.topbar-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.weather-chip{display:flex;align-items:center;gap:5px;background:var(--blue-light);color:var(--blue);padding:6px 12px;border-radius:20px;font-size:12px;font-weight:500}
+.export-btn{background:var(--green-light);color:var(--green);border:1px solid #b6dfca;border-radius:8px;padding:7px 13px;font-family:'DM Sans',sans-serif;font-size:12px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:5px}
+.export-btn:hover{background:var(--green-mid);color:#fff;border-color:var(--green-mid)}
+
+.content{padding:20px 24px 50px}
+.page{display:none}.page.active{display:block}
+
+/* COMPONENTS */
+.kpi-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px}
+.kpi{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px;position:relative;overflow:hidden}
+.kpi::after{content:'';position:absolute;top:0;left:0;width:4px;height:100%;background:var(--ac)}
+.kpi.g{--ac:var(--green-mid)}.kpi.a{--ac:var(--amber)}.kpi.b{--ac:var(--blue)}.kpi.r{--ac:var(--coral)}.kpi.p{--ac:var(--purple)}
+.kpi-label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.kpi-value{font-size:26px;font-weight:600;margin:4px 0 2px}
+.kpi-sub{font-size:11px;color:var(--muted)}
+.badge{display:inline-flex;font-size:10px;padding:2px 7px;border-radius:10px;font-weight:600}
+.badge.up{background:#e8f5ee;color:var(--green)}.badge.dn{background:#fde8e8;color:var(--coral)}
+
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:16px}
+.row3{display:grid;grid-template-columns:2fr 1fr;gap:14px;margin-bottom:16px}
+.row3b{display:grid;grid-template-columns:1fr 2fr;gap:14px;margin-bottom:16px}
+.mb{margin-bottom:16px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:18px}
+.card-head{font-size:13px;font-weight:600;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.card-head-right{display:flex;gap:7px;align-items:center}
+
+.btn{border:none;border-radius:8px;padding:8px 15px;font-family:'DM Sans',sans-serif;font-size:12px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:.12s}
+.btn-g{background:var(--green-mid);color:#fff}.btn-g:hover{background:var(--green)}
+.btn-o{background:var(--card);border:1px solid var(--border);color:var(--muted)}.btn-o:hover{border-color:var(--green-mid);color:var(--green)}
+.btn-sm{padding:5px 10px;font-size:11px}
+.btn-full{width:100%;justify-content:center}
+
+.search-row{display:flex;gap:8px;margin-bottom:12px;align-items:center;flex-wrap:wrap}
+.si{flex:1;min-width:140px;border:1px solid var(--border);border-radius:8px;padding:8px 12px;font-family:'DM Sans',sans-serif;font-size:13px;background:var(--card);outline:none;color:var(--text)}
+.si:focus{border-color:var(--green-mid)}
+.fbtn{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:7px 12px;font-family:'DM Sans',sans-serif;font-size:12px;cursor:pointer;color:var(--muted);white-space:nowrap}
+.fbtn:hover{border-color:var(--green-mid);color:var(--green)}
+.fbtn.active{background:var(--green-light);border-color:var(--green-mid);color:var(--green)}
+
+.tbl{width:100%;border-collapse:collapse}
+.tbl th{text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);padding:8px 12px;border-bottom:1px solid var(--border);font-weight:500}
+.tbl td{padding:9px 12px;border-bottom:1px solid var(--border);font-size:12px;vertical-align:middle}
+.tbl tr:last-child td{border-bottom:none}
+.tbl tbody tr:hover td{background:var(--bg);cursor:pointer}
+.cow-id{font-weight:600;color:var(--green)}
+
+.pill{display:inline-flex;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:600}
+.rpt-card{transition:.15s}.rpt-card:hover{box-shadow:0 2px 12px rgba(0,0,0,.07)}
+.rpt-icon{width:40px;height:40px;min-width:40px;border-radius:10px;display:flex;align-items:center;justify-content:center}
+.dist-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--border)}
+.dist-icon{width:36px;height:36px;min-width:36px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:16px}
+.dist-info{flex:1}
+.dist-label{font-size:12px;font-weight:600;color:var(--text)}
+.dist-sub{font-size:10px;color:var(--muted);margin-top:1px}
+.dist-vol{font-size:15px;font-weight:700;color:var(--text);min-width:60px;text-align:right}
+.p-lactating{background:#e8f5ee;color:var(--green)}
+.p-pregnant{background:#e6f1fa;color:var(--blue)}
+.p-dry{background:#f1f1ef;color:var(--muted)}
+.p-sick{background:#fde8e8;color:var(--coral)}
+.p-improving{background:#fef3e2;color:var(--amber)}
+.p-resolved{background:#f1f1ef;color:#6b6860}
+.p-calf{background:#fff0f9;color:#b0459a}
+.p-heifer{background:#f0fff4;color:#1a8a5c}
+.p-bulling{background:#fff8e6;color:#b07820}
+.p-A{background:#ede8fc;color:var(--purple)}
+.p-B{background:#e6f1fa;color:var(--blue)}
+.p-C{background:#fef3e2;color:var(--amber)}
+.p-D{background:#f1f1ef;color:var(--muted)}
+.p-Calf{background:#fff0f9;color:#b0459a}
+.p-Heifer{background:#f0fff4;color:#1a8a5c}
+.p-Bulling{background:#fff8e6;color:#b07820}
+
+.ev-list{display:flex;flex-direction:column}
+.ev-row{display:flex;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--border)}
+.ev-row:last-child{border-bottom:none}
+.ev-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.ev-name{flex:1;font-size:12px}
+.ev-date{font-size:10px;color:var(--muted);text-align:right;min-width:55px}
+
+.alert-card{border-radius:10px;padding:12px 14px;display:flex;align-items:flex-start;gap:10px;margin-bottom:8px}
+.alert-card.warn{background:var(--amber-light);border:1px solid #f0c97a}
+.alert-card.urgent{background:var(--coral-light);border:1px solid #f0a0a0}
+.alert-text{font-size:12px;line-height:1.5}
+.alert-text b{font-weight:600}
+
+.prog-bar{height:5px;background:var(--border);border-radius:3px;overflow:hidden;margin-top:5px}
+.prog-fill{height:100%;border-radius:3px}
+.pf-g{background:var(--green-mid)}.pf-a{background:var(--amber)}.pf-r{background:var(--coral)}.pf-b{background:var(--blue)}.pf-p{background:var(--purple)}
+
+.donut-wrap{display:flex;align-items:center;gap:16px}
+.donut-legend{display:flex;flex-direction:column;gap:8px;flex:1}
+.leg-item{display:flex;align-items:center;justify-content:space-between;font-size:11px}
+.leg-dot{width:8px;height:8px;border-radius:50%;margin-right:6px;flex-shrink:0}
+.leg-label{display:flex;align-items:center;color:var(--muted)}
+.leg-val{font-weight:600}
+
+.milk-bars{display:flex;align-items:flex-end;gap:5px;height:80px}
+.bar-wrap{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px}
+.bar{border-radius:3px 3px 0 0;width:100%;background:var(--green-mid);opacity:.75;cursor:pointer}
+.bar:hover{opacity:1}
+.bar-lbl{font-size:9px;color:var(--muted)}
+
+/* FEEDING */
+.feed-row-grid{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:8px;align-items:center;padding:9px 0;border-bottom:1px solid var(--border);font-size:12px}
+.feed-row-grid.hdr{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:500}
+.feed-row-grid:last-child{border-bottom:none}
+.finput{border:1px solid var(--border);border-radius:6px;padding:5px 8px;font-family:'DM Sans',sans-serif;font-size:12px;width:75px;outline:none;background:var(--bg)}
+.finput:focus{border-color:var(--green-mid);background:#fff}
+.stock-bar{height:6px;background:var(--border);border-radius:3px;overflow:hidden;margin-top:4px}
+
+/* GROUPS */
+.group-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:16px}
+.grp-card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px}
+.grp-members{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.mem-tag{background:var(--bg);border:1px solid var(--border);border-radius:5px;padding:3px 7px;font-size:10px}
+
+/* BREEDS / LINEAGE */
+.breed-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px}
+.bcard{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px;cursor:pointer;transition:.12s}
+.bcard:hover{border-color:var(--green-mid)}
+
+/* ── LINEAGE TREE ── */
+.lineage-panel{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:20px;margin-bottom:16px}
+.tree-container{overflow-x:auto;padding:10px 0}
+.tree-level{display:flex;gap:16px;justify-content:center;position:relative;padding:8px 0}
+.tree-node{background:var(--bg);border:2px solid var(--border);border-radius:10px;padding:10px 14px;min-width:130px;text-align:center;position:relative;cursor:pointer;transition:.15s}
+.tree-node:hover{border-color:var(--green-mid);background:var(--green-light)}
+.tree-node.subject{background:var(--green-light);border-color:var(--green-mid);border-width:2px}
+.tree-node.sire{background:var(--blue-light);border-color:#93c5df}
+.tree-node.dam{background:var(--amber-light);border-color:#f0c97a}
+.tree-node.unknown{background:#f9f8f6;border-color:#ddd;opacity:.6}
+.tree-node .tn-id{font-size:10px;font-weight:700;color:var(--green)}
+.tree-node .tn-name{font-size:12px;font-weight:600;margin:2px 0}
+.tree-node .tn-breed{font-size:10px;color:var(--muted)}
+.tree-node .tn-role{font-size:9px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin-top:3px}
+.tree-connector{text-align:center;font-size:18px;color:var(--border);margin:0 4px;line-height:1;padding-top:12px}
+.trait-tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;justify-content:center}
+.trait-tag{font-size:9px;padding:1px 6px;border-radius:8px;background:var(--green-light);color:var(--green)}
+.tree-lines{display:flex;align-items:flex-start;gap:0;justify-content:center;margin:0}
+.tree-branch{display:flex;flex-direction:column;align-items:center;flex:1}
+.branch-line{width:2px;height:20px;background:var(--border)}
+.branch-h{height:2px;background:var(--border);width:100%}
+
+.cow-profile{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+.profile-card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px}
+.profile-header{display:flex;align-items:center;gap:14px;margin-bottom:14px}
+.cow-avatar{width:48px;height:48px;border-radius:50%;background:var(--green-light);border:2px solid var(--green-mid);display:flex;align-items:center;justify-content:center;font-size:20px}
+.profile-stat{display:flex;justify-content:space-between;font-size:12px;padding:6px 0;border-bottom:1px solid var(--border)}
+.profile-stat:last-child{border-bottom:none}
+.profile-stat span:first-child{color:var(--muted)}
+.profile-stat span:last-child{font-weight:500}
+
+/* MILK PER COW */
+.milk-cow-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px}
+.milk-cow-card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px;cursor:pointer;transition:.12s}
+.milk-cow-card:hover,.milk-cow-card.sel{border-color:var(--green-mid);background:var(--green-light)}
+.mcc-id{font-size:10px;font-weight:700;color:var(--green)}
+.mcc-name{font-size:12px;font-weight:600}
+.mcc-yield{font-size:20px;font-weight:700;color:var(--text);margin:4px 0 2px}
+.mcc-trend{font-size:10px}
+
+/* MODAL */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:200;display:none;align-items:center;justify-content:center}
+.modal-overlay.open{display:flex}
+.modal{background:#fff;border-radius:14px;padding:28px;width:460px;max-width:95vw;max-height:90vh;overflow-y:auto}
+.modal h3{font-size:16px;font-weight:600;margin-bottom:18px}
+.form-row{margin-bottom:12px}
+.form-label{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);display:block;margin-bottom:4px}
+.form-input,.form-select,.form-textarea{width:100%;border:1px solid var(--border);border-radius:7px;padding:9px 11px;font-family:'DM Sans',sans-serif;font-size:13px;color:var(--text);outline:none;background:#fff}
+.form-input:focus,.form-select:focus,.form-textarea:focus{border-color:var(--green-mid)}
+.form-textarea{min-height:70px;resize:vertical}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.modal-footer{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
+
+.toast{position:fixed;bottom:24px;right:24px;background:var(--nav);color:#fff;padding:10px 18px;border-radius:10px;font-size:13px;z-index:999;opacity:0;transition:.3s;pointer-events:none}
+.toast.show{opacity:1}
+
+.fin-row{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px}
+.fin-item{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px}
+.fi-label{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.fi-value{font-size:22px;font-weight:600;margin-top:4px}
+.fi-value.pos{color:var(--green)}.fi-value.neg{color:var(--coral)}
+.tx-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--border);font-size:12px}
+.tx-row:last-child{border-bottom:none}
+.tx-icon{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;flex-shrink:0}
+.tx-amt{font-weight:600}
+.tx-amt.pos{color:var(--green)}.tx-amt.neg{color:var(--coral)}
+.vax-row{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);font-size:12px}
+.vax-row:last-child{border-bottom:none}
+.vs{font-size:10px;font-weight:600;padding:2px 8px;border-radius:10px}
+.vs.done{background:var(--green-light);color:var(--green)}
+.vs.due{background:var(--amber-light);color:var(--amber)}
+.vs.overdue{background:var(--coral-light);color:var(--coral)}
+
+/* ── TABLET / MOBILE (≤900px): sidebar becomes a slide-in drawer ── */
+@media(max-width:900px){
+  .sidebar{transform:translateX(-240px);transition:.25s;width:240px;min-width:240px;box-shadow:2px 0 24px rgba(0,0,0,.2)}
+  .sidebar.open{transform:translateX(0)}
+  .sidebar-close-btn{display:block}
+  .hamburger-btn{display:block}
+  .main{margin-left:0}
+}
+
+/* ── ≤768px: tighten grids, stack two-across layouts ── */
+@media(max-width:768px){
+  .kpi-grid,.milk-cow-grid{grid-template-columns:1fr 1fr}
+  .row2,.row3,.row3b,.group-grid,.breed-grid,.fin-row,.cow-profile{grid-template-columns:1fr}
+  .content{padding:16px 14px 40px}
+  .topbar{padding:12px 14px}
+  .modal{padding:22px 18px}
+  .form-grid{grid-template-columns:1fr}
+  .feed-scroll{overflow-x:auto}
+  .feed-scroll>*{min-width:420px}
+  .donut-wrap{flex-direction:column;align-items:stretch}
+  .tbl{min-width:560px}
+  .login-box{padding:30px 22px;width:100%}
+}
+
+/* ── ≤480px: phones ── */
+@media(max-width:480px){
+  .kpi-grid,.milk-cow-grid{grid-template-columns:1fr}
+  .topbar-left .page-title{font-size:17px}
+  .topbar-right{gap:6px}
+  .weather-chip{display:none}
+  .export-btn span,.export-btn{font-size:11px;padding:6px 10px}
+  .search-row{flex-direction:column;align-items:stretch}
+  .search-row .fbtn{width:100%;text-align:center}
+  .fin-row{grid-template-columns:1fr}
+  .card{padding:14px}
+  .modal-overlay{padding:16px}
+  .modal{width:100%;max-width:100%;padding:20px 16px;max-height:92vh}
+  .breed-grid{grid-template-columns:1fr}
+  .tree-node{min-width:100px;padding:8px 10px}
+}
+</style>
+</head>
+<body>
+
+<!-- ═══════ LOGIN ═══════ -->
+<div id="login-screen">
+  <div class="login-box">
+    <div class="login-logo">🌿 Wileli Farm</div>
+    <div class="login-sub">Management System · Ngata, Nakuru County</div>
+    <div class="login-error" id="login-error">Incorrect email or password.</div>
+    <label class="login-label">Email Address</label>
+    <input class="login-input" id="lu" type="email" placeholder="yourname@gmail.com" autocomplete="email">
+    <label class="login-label">Password</label>
+    <input class="login-input" id="lp" type="password" placeholder="••••••••" autocomplete="current-password">
+    <button class="login-btn" onclick="doLogin()">Sign In</button>
+  </div>
+</div>
+
+<!-- ═══════ SIDEBAR ═══════ -->
+<div class="sidebar-overlay" id="sidebar-overlay" onclick="closeSidebar()"></div>
+<div class="sidebar" id="sidebar">
+  <div class="logo">
+    <div><div class="logo-title">Wileli Farm</div><div class="logo-sub">Management System</div></div>
+    <button class="sidebar-close-btn" id="sidebar-close-btn" onclick="closeSidebar()" aria-label="Close menu">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+  </div>
+  <nav class="nav" id="nav-menu">
+    <div class="nav-section" id="ns-main">Main</div>
+    <div class="nav-item" id="ni-overview" onclick="showPage('overview')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>Overview
+    </div>
+    <div class="nav-section" id="ns-herd">Herd</div>
+    <div class="nav-item" id="ni-cattle" onclick="showPage('cattle')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="12" rx="9" ry="7"/><path d="M6 8c-1.5-1-3-1-3 1s1 3 3 3"/><path d="M18 8c1.5-1 3-1 3 1s-1 3-3 3"/><path d="M9 15c0 2 1.5 3 3 3s3-1 3-3"/></svg>Cattle
+    </div>
+    <div class="nav-item" id="ni-lineage" onclick="showPage('lineage')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>Lineage &amp; Traits
+    </div>
+    <div class="nav-item" id="ni-groups" onclick="showPage('groups')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="3"/><path d="M6 20v-2a6 6 0 0 1 12 0v2"/><circle cx="4" cy="10" r="2"/><path d="M2 20v-1a4 4 0 0 1 4-4"/><circle cx="20" cy="10" r="2"/><path d="M18 15a4 4 0 0 1 4 4v1"/></svg>Milking Groups
+    </div>
+    <div class="nav-item" id="ni-breeding" onclick="showPage('breeding')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>Breeding
+    </div>
+    <div class="nav-item" id="ni-health" onclick="showPage('health')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>Health<span class="nav-badge">3</span>
+    </div>
+    <div class="nav-section" id="ns-prod">Production</div>
+    <div class="nav-item" id="ni-milk" onclick="showPage('milk')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 2l1 5H7L6 2h2zM16 2l1 5h-2l-1-5h2z"/><path d="M5 7h14l-2 13H7L5 7z"/></svg>Milk Records
+    </div>
+    <div class="nav-item" id="ni-feeding" onclick="showPage('feeding')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/><circle cx="7" cy="6" r="2" fill="currentColor"/><circle cx="7" cy="12" r="2" fill="currentColor"/><circle cx="7" cy="18" r="2" fill="currentColor"/></svg>Feeding
+    </div>
+    <div class="nav-section" id="ns-fin">Finance</div>
+    <div class="nav-item" id="ni-finance" onclick="showPage('finance')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>Finance
+    </div>
+    <div class="nav-section" id="ns-rep">Reports</div>
+    <div class="nav-item" id="ni-reports" onclick="showPage('reports')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>Reports &amp; Export
+    </div>
+  </nav>
+  <div class="sidebar-bottom">
+    <div class="user-chip">
+      <div class="user-avatar" id="sb-av">WF</div>
+      <div><div class="user-name" id="sb-name">–</div><div class="user-role" id="sb-role">–</div></div>
+    </div>
+    <button class="logout-btn" onclick="doLogout()">Sign out</button>
+  </div>
+</div>
+
+<!-- ═══════ MAIN ═══════ -->
+<div class="main">
+  <div class="topbar">
+    <div class="topbar-left">
+      <button class="hamburger-btn" id="hamburger-btn" onclick="openSidebar()" aria-label="Open menu">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+      </button>
+      <div>
+        <div class="page-title" id="page-title">Farm Overview</div>
+        <div class="page-sub" id="page-sub">Ngata, Nakuru County · June 2026</div>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="weather-chip">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/></svg>24°C · Partly cloudy
+      </div>
+      <div id="sync-badge" style="display:flex;align-items:center;gap:5px;background:#e6f1fa;color:#1a5c8a;padding:6px 12px;border-radius:20px;font-size:11px;font-weight:500;opacity:0;transition:.3s" title="Firebase cloud sync status">
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+        <span id="sync-label">Synced</span>
+      </div>
+      <button class="export-btn" onclick="exportPage()">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Export Excel
+      </button>
+    </div>
+  </div>
+  <div class="content">
+
+  <!-- ═══ OVERVIEW ═══ -->
+  <div class="page active" id="page-overview">
+    <div class="kpi-grid">
+      <div class="kpi g"><div class="kpi-label">Total Cattle</div><div class="kpi-value">142</div><div class="kpi-sub"><span class="badge up">↑ 4</span> this month</div></div>
+      <div class="kpi a"><div class="kpi-label">Today's Milk</div><div class="kpi-value">1,284 <small style="font-size:13px;font-weight:400">L</small></div><div class="kpi-sub"><span class="badge up">↑ 3.2%</span> vs yesterday</div></div>
+      <div class="kpi b"><div class="kpi-label">Pregnant</div><div class="kpi-value">23</div><div class="kpi-sub"><span class="badge up">8</span> due this month</div></div>
+      <div class="kpi r"><div class="kpi-label">Health Alerts</div><div class="kpi-value">3</div><div class="kpi-sub"><span class="badge dn">2</span> urgent</div></div>
+    </div>
+    <div class="row3">
+      <div class="card">
+        <div class="card-head">Milk Production — Last 7 Days</div>
+        <div class="milk-bars" id="milk-chart"></div>
+        <div style="display:flex;justify-content:space-between;margin-top:5px"><span style="font-size:10px;color:var(--muted)">May 29</span><span style="font-size:10px;color:var(--muted)">Jun 4</span></div>
+        <div style="margin-top:10px;font-size:11px;color:var(--muted);display:flex;gap:14px">
+          <span>Avg: <b style="color:var(--text)">1,241 L</b></span>
+          <span>Peak: <b style="color:var(--green)">1,310 L</b></span>
+          <span>7-day: <b style="color:var(--text)">8,687 L</b></span>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head">Herd Status</div>
+        <div class="donut-wrap">
+          <svg width="80" height="80" viewBox="0 0 80 80">
+            <circle cx="40" cy="40" r="28" fill="none" stroke="#e8f5ee" stroke-width="14"/>
+            <circle cx="40" cy="40" r="28" fill="none" stroke="#2d9460" stroke-width="14" stroke-dasharray="70 106" stroke-dashoffset="0" transform="rotate(-90 40 40)"/>
+            <circle cx="40" cy="40" r="28" fill="none" stroke="#1a5c8a" stroke-width="14" stroke-dasharray="30 106" stroke-dashoffset="-70" transform="rotate(-90 40 40)"/>
+            <circle cx="40" cy="40" r="28" fill="none" stroke="#c97d1a" stroke-width="14" stroke-dasharray="16 106" stroke-dashoffset="-100" transform="rotate(-90 40 40)"/>
+            <circle cx="40" cy="40" r="28" fill="none" stroke="#e0ddd6" stroke-width="14" stroke-dasharray="7 106" stroke-dashoffset="-116" transform="rotate(-90 40 40)"/>
+            <text x="40" y="37" text-anchor="middle" font-family="DM Sans" font-size="12" font-weight="600" fill="#1c1c1a">142</text>
+            <text x="40" y="49" text-anchor="middle" font-family="DM Sans" font-size="7" fill="#6b6860">head</text>
+          </svg>
+          <div class="donut-legend">
+            <div class="leg-item"><span class="leg-label"><span class="leg-dot" style="background:#2d9460"></span>Lactating</span><span class="leg-val">89</span></div>
+            <div class="leg-item"><span class="leg-label"><span class="leg-dot" style="background:#1a5c8a"></span>Pregnant</span><span class="leg-val">23</span></div>
+            <div class="leg-item"><span class="leg-label"><span class="leg-dot" style="background:#c97d1a"></span>Dry</span><span class="leg-val">19</span></div>
+            <div class="leg-item"><span class="leg-label"><span class="leg-dot" style="background:#e0ddd6"></span>Calves</span><span class="leg-val">11</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="row2">
+      <div class="card">
+        <div class="card-head">Upcoming Events</div>
+        <div class="ev-list">
+          <div class="ev-row"><span class="ev-dot" style="background:var(--coral)"></span><span class="ev-name">WF-044 — Expected calving</span><span class="ev-date">Jun 5</span></div>
+          <div class="ev-row"><span class="ev-dot" style="background:var(--coral)"></span><span class="ev-name">WF-071 — Expected calving</span><span class="ev-date">Jun 7</span></div>
+          <div class="ev-row"><span class="ev-dot" style="background:var(--amber)"></span><span class="ev-name">FMD vaccination — all herd</span><span class="ev-date">Jun 10</span></div>
+          <div class="ev-row"><span class="ev-dot" style="background:var(--blue)"></span><span class="ev-name">WF-012 — Insemination due</span><span class="ev-date">Jun 12</span></div>
+          <div class="ev-row"><span class="ev-dot" style="background:var(--green-mid)"></span><span class="ev-name">Vet checkup — Herd A</span><span class="ev-date">Jun 15</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head">Active Alerts</div>
+        <div class="alert-card urgent"><div class="alert-text"><b>WF-088</b> — Mastitis suspected. Milk yield ↓40%. Vet needed.</div></div>
+        <div class="alert-card urgent"><div class="alert-text"><b>WF-033</b> — 2 days overdue. Monitor closely, contact vet.</div></div>
+        <div class="alert-card warn"><div class="alert-text"><b>Feed stock low</b> — Dairy meal ~5 days remaining. Restock soon.</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ CATTLE ═══ -->
+  <div class="page" id="page-cattle">
+    <div class="search-row">
+      <input class="si" type="text" placeholder="Search ID, name, breed..." oninput="filterTbl('cattle-body',this.value)">
+      <button class="fbtn active" onclick="filterPill(this,'cattle-body','')">All</button>
+      <button class="fbtn" onclick="filterPill(this,'cattle-body','lactating')">Lactating</button>
+      <button class="fbtn" onclick="filterPill(this,'cattle-body','pregnant')">Pregnant</button>
+      <button class="fbtn" onclick="filterPill(this,'cattle-body','dry')">Dry</button>
+      <button class="fbtn" onclick="filterPill(this,'cattle-body','bulling')">Bulling</button>
+      <button class="fbtn" onclick="filterPill(this,'cattle-body','heifer')">Heifers</button>
+      <button class="fbtn" onclick="filterPill(this,'cattle-body','calf')">Calves</button>
+      <button class="btn btn-o btn-sm" onclick="openModal('modal-import-excel')" style="border-color:var(--green-mid);color:var(--green)">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        Import Excel
+      </button>
+      <button class="btn btn-g btn-sm" onclick="openModal('modal-add-cow')">+ Add Animal</button>
+    </div>
+    <div class="card">
+      <div style="overflow-x:auto">
+      <table class="tbl"><thead><tr><th>ID</th><th>Name</th><th>Breed</th><th>Age</th><th>Group</th><th>Status</th><th>Last Yield</th><th>Weight</th><th>Sire</th><th>Dam</th></tr></thead>
+      <tbody id="cattle-body"></tbody></table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ LINEAGE & TRAITS ═══ -->
+  <div class="page" id="page-lineage">
+    <div class="search-row">
+      <input class="si" type="text" placeholder="Search cow ID or name..." id="lineage-search" oninput="searchLineage(this.value)">
+      <button class="btn btn-g btn-sm" onclick="openModal('modal-edit-lineage')">+ Edit Lineage</button>
+    </div>
+    <div class="lineage-panel" id="lineage-panel">
+      <div style="font-size:12px;color:var(--muted);text-align:center;padding:20px">Search for a cow above to view its family tree and traits.</div>
+    </div>
+    <div class="row2">
+      <div class="card" id="trait-card">
+        <div class="card-head">Traits & Performance</div>
+        <div style="font-size:12px;color:var(--muted)">Select a cow to see traits.</div>
+      </div>
+      <div class="card" id="offspring-card">
+        <div class="card-head">Offspring</div>
+        <div style="font-size:12px;color:var(--muted)">Select a cow to see offspring.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ GROUPS ═══ -->
+  <div class="page" id="page-groups">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+      <p style="font-size:12px;color:var(--muted)">Cattle grouped by production level plus growing stock. Reassign animals as they mature or yields change.</p>
+    </div>
+    <div class="group-grid" id="group-grid"></div>
+    <div class="card">
+      <div class="card-head">Group Summary & Rations</div>
+      <div style="overflow-x:auto">
+      <table class="tbl"><thead><tr><th>Group</th><th>Category</th><th>Animals</th><th>Avg Daily Yield / Notes</th><th>Recommended Ration</th></tr></thead>
+      <tbody>
+        <tr><td><span class="pill p-A">Group A</span></td><td>High yield (&gt;20 L/day)</td><td>28</td><td>24.3 L/day avg</td><td>18 kg meal · 4 kg hay · 80 g minerals</td></tr>
+        <tr><td><span class="pill p-B">Group B</span></td><td>Medium (12–20 L/day)</td><td>35</td><td>16.1 L/day avg</td><td>14 kg meal · 4 kg hay · 60 g minerals</td></tr>
+        <tr><td><span class="pill p-C">Group C</span></td><td>Low (&lt;12 L/day)</td><td>26</td><td>9.4 L/day avg</td><td>10 kg meal · 4 kg hay · 50 g minerals</td></tr>
+        <tr><td><span class="pill p-D">Group D</span></td><td>Dry / Pregnant</td><td>42</td><td>–</td><td>6 kg meal · 5 kg hay · 40 g minerals</td></tr>
+        <tr><td><span class="pill p-Bulling">Bulling</span></td><td>Ready for first service (~15–24 mo)</td><td>8</td><td>Target: 300–350 kg BW</td><td>4 kg meal · 4 kg hay · 35 g minerals</td></tr>
+        <tr><td><span class="pill p-Heifer">Heifer</span></td><td>Growing (6–15 months)</td><td>12</td><td>Target: 200–300 kg BW</td><td>2 kg meal · 3 kg hay · 25 g minerals</td></tr>
+        <tr><td><span class="pill p-Calf">Calf</span></td><td>Under 6 months</td><td>6</td><td>4 L milk/CMR per day</td><td>4 L milk/CMR · 0.5 kg starter · ad-lib hay</td></tr>
+      </tbody></table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ BREEDING ═══ -->
+  <div class="page" id="page-breeding">
+    <div style="display:flex;justify-content:flex-end;margin-bottom:12px">
+      <button class="btn btn-g btn-sm" onclick="openModal('modal-add-breeding')">+ Add Breeding Record</button>
+    </div>
+    <div class="breed-grid" id="breed-cards"></div>
+    <div class="card">
+      <div class="card-head">Breeding History <div class="card-head-right"><button class="btn btn-g btn-sm" onclick="openModal('modal-add-breeding')">+ Add Record</button></div></div>
+      <div class="search-row" id="breeding-filters">
+        <button class="fbtn active" onclick="filterBreedingRows(this,'all')">All</button>
+        <button class="fbtn" onclick="filterBreedingRows(this,'milking')">Milking Cows</button>
+        <button class="fbtn" onclick="filterBreedingRows(this,'nonmilking')">Non-Milking</button>
+        <button class="fbtn" onclick="filterBreedingRows(this,'Pregnant')">Pregnant</button>
+        <button class="fbtn" onclick="filterBreedingRows(this,'Overdue')">Overdue</button>
+        <button class="fbtn" onclick="filterBreedingRows(this,'Calved')">Calved</button>
+        <button class="fbtn" onclick="filterBreedingRows(this,'Open')">Open</button>
+      </div>
+      <div style="overflow-x:auto">
+      <table class="tbl"><thead><tr><th>Date</th><th>Animal ID</th><th>Name</th><th>Method</th><th>Sire / Semen</th><th>Expected Calving</th><th>Status</th><th style="width:80px"></th></tr></thead>
+      <tbody id="breeding-body">
+        <tr><td>Feb 3</td><td class="cow-id">WF-044</td><td>Baraka</td><td>AI</td><td>Kilimia (Ayrshire)</td><td>Jun 5, 2026</td><td><span class="pill p-pregnant">Pregnant</span></td><td><button class="btn btn-o btn-sm" onclick="cycleBreedingStatus(this)">Update</button></td></tr>
+        <tr><td>Feb 10</td><td class="cow-id">WF-071</td><td>Neema</td><td>AI</td><td>Baron KE01 (Friesian)</td><td>Jun 7, 2026</td><td><span class="pill p-pregnant">Pregnant</span></td><td><button class="btn btn-o btn-sm" onclick="cycleBreedingStatus(this)">Update</button></td></tr>
+        <tr><td>Jan 26</td><td class="cow-id">WF-033</td><td>Mwangi</td><td>Natural</td><td>On-farm bull</td><td>Jun 2, 2026</td><td><span class="pill p-sick">Overdue</span></td><td><button class="btn btn-o btn-sm" onclick="cycleBreedingStatus(this)">Update</button></td></tr>
+        <tr><td>Mar 2</td><td class="cow-id">WF-002</td><td>Zawadi</td><td>AI</td><td>Nova KE (Friesian)</td><td>Aug 6, 2026</td><td><span class="pill p-pregnant">Pregnant</span></td><td><button class="btn btn-o btn-sm" onclick="cycleBreedingStatus(this)">Update</button></td></tr>
+        <tr><td>Apr 1</td><td class="cow-id">WF-018</td><td>Safi</td><td>AI</td><td>Baron KE01 (Friesian)</td><td>Sep 4, 2026</td><td><span class="pill p-pregnant">Pregnant</span></td><td><button class="btn btn-o btn-sm" onclick="cycleBreedingStatus(this)">Update</button></td></tr>
+      </tbody></table>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head">Heat Detection Schedule</div>
+      <div class="ev-list">
+        <div class="ev-row"><span class="ev-dot" style="background:var(--blue)"></span><span class="ev-name">WF-012 — Heat expected · Post-calving Day 60</span><span class="ev-date">Jun 12</span></div>
+        <div class="ev-row"><span class="ev-dot" style="background:var(--blue)"></span><span class="ev-name">WF-056 — Heat expected · Post-calving Day 58</span><span class="ev-date">Jun 14</span></div>
+        <div class="ev-row"><span class="ev-dot" style="background:var(--blue)"></span><span class="ev-name">WF-099 — Heat expected · Dry period ending</span><span class="ev-date">Jun 20</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ HEALTH ═══ -->
+  <div class="page" id="page-health">
+    <div class="row2">
+      <div class="card">
+        <div class="card-head">Active Cases</div>
+        <div class="ev-list">
+          <div class="ev-row"><span class="ev-dot" style="background:var(--coral)"></span><span class="ev-name">WF-088 — Mastitis</span><span class="ev-date" style="color:var(--coral)">Critical</span></div>
+          <div class="ev-row"><span class="ev-dot" style="background:var(--coral)"></span><span class="ev-name">WF-033 — Overdue calving</span><span class="ev-date" style="color:var(--coral)">Urgent</span></div>
+          <div class="ev-row"><span class="ev-dot" style="background:var(--amber)"></span><span class="ev-name">WF-076 — Lameness (left hind)</span><span class="ev-date" style="color:var(--amber)">Monitor</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head">Vaccination Schedule</div>
+        <div class="vax-row"><span>Foot-and-Mouth (Herd)</span><span class="vs due">Due Jun 10</span></div>
+        <div class="vax-row"><span>Brucellosis (Heifers)</span><span class="vs due">Due Jun 18</span></div>
+        <div class="vax-row"><span>Lumpy Skin Disease</span><span class="vs done">Done May 14</span></div>
+        <div class="vax-row"><span>Anthrax (Annual)</span><span class="vs done">Done Apr 2</span></div>
+        <div class="vax-row"><span>Blackleg</span><span class="vs overdue">Overdue</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head">Treatment Records <div class="card-head-right"><button class="btn btn-g btn-sm" onclick="openModal('modal-treatment')">+ Add Treatment</button></div></div>
+      <div style="overflow-x:auto">
+      <table class="tbl"><thead><tr><th>Date</th><th>Animal ID</th><th>Name</th><th>Condition</th><th>Treatment</th><th>Vet</th><th>Status</th><th style="width:90px"></th></tr></thead>
+      <tbody id="health-body">
+        <tr><td>Jun 3</td><td class="cow-id">WF-088</td><td>Rehema</td><td>Mastitis</td><td>Oxytocin + Penicillin</td><td>Dr. Kamau</td><td><span class="pill p-sick">Ongoing</span></td><td><button class="btn btn-o btn-sm" onclick="cycleHealthStatus(this)">Update</button></td></tr>
+        <tr><td>May 28</td><td class="cow-id">WF-076</td><td>–</td><td>Lameness</td><td>Hoof trimming + bandage</td><td>Dr. Kamau</td><td><span class="pill p-improving">Improving</span></td><td><button class="btn btn-o btn-sm" onclick="cycleHealthStatus(this)">Update</button></td></tr>
+        <tr><td>May 20</td><td class="cow-id">WF-023</td><td>–</td><td>Bloat</td><td>Trocarisation</td><td>Dr. Mwenda</td><td><span class="pill p-resolved">Resolved</span></td><td><button class="btn btn-o btn-sm" onclick="cycleHealthStatus(this)">Update</button></td></tr>
+        <tr><td>May 15</td><td class="cow-id">WF-011</td><td>–</td><td>Tick infestation</td><td>Dipping + Ivermectin</td><td>Farm staff</td><td><span class="pill p-resolved">Resolved</span></td><td><button class="btn btn-o btn-sm" onclick="cycleHealthStatus(this)">Update</button></td></tr>
+      </tbody></table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ MILK ═══ -->
+  <div class="page" id="page-milk">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+      <div>
+        <div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">Record milk sessions · distribute · track sales</div>
+      </div>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-o btn-sm" onclick="openDistributionModal()">🥛 Distribute</button>
+        <button class="btn btn-g btn-sm" onclick="openModal('modal-milk-entry')">+ Record Session</button>
+      </div>
+    </div>
+
+    <!-- Daily Milking Sheet: pen for every milking cow, fill, save once -->
+    <div class="card" style="margin-bottom:14px" id="milksheet-card">
+      <div class="card-head">📋 Daily Milking Sheet <div class="card-head-right"><input class="form-input" type="date" id="ms-date" style="width:150px;margin:0;padding:6px 10px;font-size:12px"></div></div>
+      <div style="font-size:11px;color:var(--muted);margin-bottom:10px">Enter AM and PM litres for every milking cow below, then save once for the whole day.</div>
+      <div style="overflow-x:auto">
+      <table class="tbl" id="milksheet-tbl">
+        <thead><tr><th>ID</th><th>Name</th><th>Group</th><th>AM (L)</th><th>PM (L)</th><th>Total (L)</th></tr></thead>
+        <tbody id="milksheet-body"></tbody>
+      </table>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;flex-wrap:wrap;gap:10px">
+        <div style="font-size:12px;color:var(--muted)">Sheet total: <b id="ms-sheet-total" style="color:var(--text);font-size:14px">0 L</b> across <b id="ms-sheet-count">0</b> cows entered</div>
+        <button class="btn btn-g" onclick="saveMilkingSheet()">💾 Save All</button>
+      </div>
+    </div>
+
+    <!-- KPI strip -->
+    <div class="kpi-grid" style="margin-bottom:14px">
+      <div class="kpi g"><div class="kpi-label">Today's Production</div><div class="kpi-value" id="ms-total-prod">1,284 L</div><div class="kpi-sub">AM + PM</div></div>
+      <div class="kpi b"><div class="kpi-label">Chiller Balance</div><div class="kpi-value" id="ms-chiller-bal">124 L</div><div class="kpi-sub" id="ms-chiller-sub">Accumulated this week</div></div>
+      <div class="kpi a"><div class="kpi-label">Gate Sales Revenue</div><div class="kpi-value" id="ms-revenue">KSh 4,800</div><div class="kpi-sub" id="ms-rev-sub">Cash + M-Pesa</div></div>
+      <div class="kpi p"><div class="kpi-label">Month Revenue</div><div class="kpi-value" id="ms-month-rev">KSh 148,400</div><div class="kpi-sub">Gate + Bio combined</div></div>
+    </div>
+
+    <!-- Today's distribution summary -->
+    <div class="row2" style="margin-bottom:14px">
+      <div class="card">
+        <div class="card-head">Today's Milk Distribution <div class="card-head-right"><span id="dist-date-label" style="font-size:11px;color:var(--muted)"></span></div></div>
+        <div id="dist-channels">
+          <div class="dist-row">
+            <div class="dist-icon" style="background:#fff0f9;color:#b0459a">👤</div>
+            <div class="dist-info"><div class="dist-label">Staff Allocation</div><div class="dist-sub">Daily take — recorded, not sold</div></div>
+            <div class="dist-vol" id="dc-staff">— L</div>
+          </div>
+          <div class="dist-row">
+            <div class="dist-icon" style="background:#ede8fc;color:var(--purple)">🧑‍💼</div>
+            <div class="dist-info"><div class="dist-label">Director</div><div class="dist-sub">Personal allocation</div></div>
+            <div class="dist-vol" id="dc-director">— L</div>
+          </div>
+          <div class="dist-row">
+            <div class="dist-icon" style="background:#e6f1fa;color:var(--blue)">❄️</div>
+            <div class="dist-info">
+              <div class="dist-label">Chiller / Bulk Storage</div>
+              <div class="dist-sub">Running balance: <strong id="dc-chiller-running">124 L</strong> accumulated</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px">
+              <div class="dist-vol" id="dc-chiller">— L</div>
+              <button class="btn btn-o btn-sm" style="font-size:10px;padding:4px 8px;white-space:nowrap" onclick="openBulkSaleModal()">🏭 Sell to Bio</button>
+            </div>
+          </div>
+          <div class="dist-row" style="border-bottom:none">
+            <div class="dist-icon" style="background:#e8f5ee;color:var(--green)">🏪</div>
+            <div class="dist-info"><div class="dist-label">Gate Sales</div><div class="dist-sub" id="dc-gate-sub">Cash + M-Pesa</div></div>
+            <div class="dist-vol" id="dc-gate">— L</div>
+          </div>
+        </div>
+        <div style="border-top:1px solid var(--border);margin-top:8px;padding-top:10px;display:flex;justify-content:space-between;align-items:center">
+          <span style="font-size:11px;color:var(--muted)">Total accounted today</span>
+          <span style="font-size:13px;font-weight:700" id="dc-total-check">— / — L</span>
+        </div>
+      </div>
+
+      <!-- Gate sales breakdown -->
+      <div class="card">
+        <div class="card-head">Gate Sales Breakdown — Today</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px">
+          <div style="background:var(--green-light);border-radius:10px;padding:14px;text-align:center">
+            <div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px">Cash</div>
+            <div style="font-size:22px;font-weight:700;color:var(--green)" id="gs-cash">KSh 0</div>
+            <div style="font-size:11px;color:var(--muted)" id="gs-cash-l">0 L</div>
+          </div>
+          <div style="background:#e6f1fa;border-radius:10px;padding:14px;text-align:center">
+            <div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px">M-Pesa</div>
+            <div style="font-size:22px;font-weight:700;color:var(--blue)" id="gs-mpesa">KSh 0</div>
+            <div style="font-size:11px;color:var(--muted)" id="gs-mpesa-l">0 L</div>
+          </div>
+        </div>
+        <div style="font-size:11px;color:var(--muted);margin-bottom:6px">Gate price per litre</div>
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px">
+          <span style="font-size:12px;font-weight:600">KSh</span>
+          <input class="form-input" type="number" id="price-per-litre" value="50" style="width:80px;margin:0;padding:6px 10px;font-size:13px;font-weight:600" onchange="recalcGateSales()">
+          <span style="font-size:11px;color:var(--muted)">per litre</span>
+        </div>
+        <div style="font-size:11px;color:var(--muted);margin-bottom:6px">Today's transactions</div>
+        <div class="ev-list" id="gate-tx-list" style="max-height:130px;overflow-y:auto">
+          <div style="font-size:11px;color:var(--muted);text-align:center;padding:10px">No transactions yet today</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bulk (Bio) Sales card -->
+    <div class="card" style="margin-bottom:14px;border-left:3px solid var(--blue)">
+      <div class="card-head">
+        ❄️ Chiller / Bulk Sales — Bio Buyer
+        <div class="card-head-right">
+          <span id="bio-chiller-badge" style="font-size:11px;background:#e6f1fa;color:var(--blue);border-radius:6px;padding:3px 10px;font-weight:600">124 L in chiller</span>
+          <button class="btn btn-g btn-sm" style="background:var(--blue);border-color:var(--blue);margin-left:8px" onclick="openBulkSaleModal()">+ Record Bio Sale</button>
+        </div>
+      </div>
+      <div style="overflow-x:auto">
+      <table class="tbl">
+        <thead><tr><th>Sale Date</th><th>Litres Sold</th><th>Price/L (KSh)</th><th>Total (KSh)</th><th>Payment</th><th>Buyer Ref</th><th>Chiller After</th><th>Logged By</th></tr></thead>
+        <tbody id="bio-sales-body">
+          <tr>
+            <td>Jun 1, 2026</td><td style="font-weight:600">420 L</td><td>42</td>
+            <td style="font-weight:600;color:var(--blue)">KSh 17,640</td>
+            <td><span class="pill p-B">M-Pesa</span></td>
+            <td style="font-size:11px;color:var(--muted)">Bio Foods KE – INV-0441</td>
+            <td>80 L</td><td style="font-size:11px;color:var(--muted)">Manager</td>
+          </tr>
+          <tr>
+            <td>May 25, 2026</td><td style="font-weight:600">380 L</td><td>42</td>
+            <td style="font-weight:600;color:var(--blue)">KSh 15,960</td>
+            <td><span class="pill p-B">M-Pesa</span></td>
+            <td style="font-size:11px;color:var(--muted)">Bio Foods KE – INV-0438</td>
+            <td>0 L</td><td style="font-size:11px;color:var(--muted)">Manager</td>
+          </tr>
+        </tbody>
+      </table>
+      </div>
+      <div style="display:flex;gap:24px;padding-top:12px;border-top:1px solid var(--border);margin-top:4px;flex-wrap:wrap">
+        <div><div style="font-size:10px;color:var(--muted)">This week bio revenue</div><div style="font-size:16px;font-weight:700;color:var(--blue)" id="bio-week-rev">KSh 17,640</div></div>
+        <div><div style="font-size:10px;color:var(--muted)">This month bio revenue</div><div style="font-size:16px;font-weight:700;color:var(--blue)" id="bio-month-rev">KSh 33,600</div></div>
+        <div><div style="font-size:10px;color:var(--muted)">Avg bio price/L</div><div style="font-size:16px;font-weight:700" id="bio-avg-price">KSh 42</div></div>
+        <div><div style="font-size:10px;color:var(--muted)">Current chiller balance</div><div style="font-size:16px;font-weight:700;color:var(--blue)" id="bio-chiller-balance">124 L</div></div>
+      </div>
+    </div>
+
+    <!-- Per-cow summary cards -->
+    <div class="card" style="margin-bottom:14px">
+      <div class="card-head">Today's Yields — Per Cow <div class="card-head-right"><span style="font-size:11px;font-weight:400;color:var(--muted)">Jun 4, 2026 · 87 cows milked</span></div></div>
+      <div class="milk-cow-grid" id="cow-yield-grid"></div>
+    </div>
+
+    <!-- Group log + top producers -->
+    <div class="row2" style="margin-bottom:14px">
+      <div class="card">
+        <div class="card-head">Daily Production Log</div>
+        <div style="overflow-x:auto">
+        <table class="tbl" id="milk-tbl">
+          <thead><tr><th>Date</th><th>Grp A (L)</th><th>Grp B (L)</th><th>Grp C (L)</th><th>AM</th><th>PM</th><th>Total</th><th>Cows</th></tr></thead>
+          <tbody id="milk-body">
+            <tr><td>Jun 4</td><td>468</td><td>312</td><td>174</td><td>702</td><td>582</td><td style="font-weight:600">1,284</td><td>87</td></tr>
+            <tr><td>Jun 3</td><td>452</td><td>298</td><td>166</td><td>684</td><td>560</td><td style="font-weight:600">1,244</td><td>88</td></tr>
+            <tr><td>Jun 2</td><td>480</td><td>320</td><td>178</td><td>710</td><td>600</td><td style="font-weight:600">1,310</td><td>89</td></tr>
+            <tr><td>Jun 1</td><td>460</td><td>305</td><td>172</td><td>690</td><td>572</td><td style="font-weight:600">1,262</td><td>88</td></tr>
+            <tr><td>May 31</td><td>445</td><td>296</td><td>162</td><td>678</td><td>558</td><td style="font-weight:600">1,236</td><td>87</td></tr>
+          </tbody>
+        </table>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head">Top Producers — Today</div>
+        <div class="ev-list" id="top-producers"></div>
+      </div>
+    </div>
+
+    <!-- Distribution history log -->
+    <div class="card">
+      <div class="card-head">Distribution History <div class="card-head-right"><button class="btn btn-o btn-sm" onclick="exportReport('milk-full')">⬇ Export</button></div></div>
+      <div style="overflow-x:auto">
+      <table class="tbl">
+        <thead><tr><th>Date</th><th>Session</th><th>Total (L)</th><th>Staff (L)</th><th>Director (L)</th><th>Chiller (L)</th><th>Gate (L)</th><th>Cash (KSh)</th><th>M-Pesa (KSh)</th><th>Price/L</th><th>Logged By</th></tr></thead>
+        <tbody id="dist-history-body">
+          <tr><td>Jun 4</td><td>AM+PM</td><td>1,284</td><td>24</td><td>8</td><td>44</td><td>1,208</td><td>36,240</td><td>24,160</td><td>KSh 50</td><td>Manager</td></tr>
+          <tr><td>Jun 3</td><td>AM+PM</td><td>1,244</td><td>24</td><td>8</td><td>0</td><td>1,212</td><td>36,360</td><td>24,240</td><td>KSh 50</td><td>Manager</td></tr>
+          <tr><td>Jun 2</td><td>AM+PM</td><td>1,310</td><td>24</td><td>8</td><td>80</td><td>1,198</td><td>35,940</td><td>23,960</td><td>KSh 50</td><td>Manager</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ FEEDING ═══ -->
+  <div class="page" id="page-feeding">
+    <div class="kpi-grid">
+      <div class="kpi g"><div class="kpi-label">Daily Feed Cost</div><div class="kpi-value">KSh 4,820</div><div class="kpi-sub">142 animals</div></div>
+      <div class="kpi a"><div class="kpi-label">Dairy Meal</div><div class="kpi-value">1,240 kg</div><div class="kpi-sub"><span class="badge dn">~5 days</span></div></div>
+      <div class="kpi b"><div class="kpi-label">Hay / Silage</div><div class="kpi-value">3,800 kg</div><div class="kpi-sub"><span class="badge up">~14 days</span></div></div>
+      <div class="kpi p"><div class="kpi-label">Minerals</div><div class="kpi-value">280 kg</div><div class="kpi-sub"><span class="badge up">~18 days</span></div></div>
+    </div>
+    <div class="row2">
+      <div class="card">
+        <div class="card-head">Daily Ration by Group <div class="card-head-right"><button class="btn btn-g btn-sm" onclick="saveFeed()">Save</button></div></div>
+        <div class="feed-scroll">
+        <div class="feed-row-grid hdr"><span>Group</span><span>Meal (kg)</span><span>Hay (kg)</span><span>Minerals (g)</span></div>
+        <div class="feed-row-grid"><span><span class="pill p-A">Grp A</span> <small style="color:var(--muted)">High yield</small></span><input class="finput" id="fa-m" type="number" value="18"><input class="finput" id="fa-h" type="number" value="4"><input class="finput" id="fa-n" type="number" value="80"></div>
+        <div class="feed-row-grid"><span><span class="pill p-B">Grp B</span> <small style="color:var(--muted)">Medium</small></span><input class="finput" id="fb-m" type="number" value="14"><input class="finput" id="fb-h" type="number" value="4"><input class="finput" id="fb-n" type="number" value="60"></div>
+        <div class="feed-row-grid"><span><span class="pill p-C">Grp C</span> <small style="color:var(--muted)">Low yield</small></span><input class="finput" id="fc-m" type="number" value="10"><input class="finput" id="fc-h" type="number" value="4"><input class="finput" id="fc-n" type="number" value="50"></div>
+        <div class="feed-row-grid"><span><span class="pill p-D">Grp D</span> <small style="color:var(--muted)">Dry/Preg</small></span><input class="finput" id="fd-m" type="number" value="6"><input class="finput" id="fd-h" type="number" value="5"><input class="finput" id="fd-n" type="number" value="40"></div>
+        <div class="feed-row-grid"><span><span class="pill p-Bulling">Bulling</span> <small style="color:var(--muted)">~15 mo+</small></span><input class="finput" id="fbull-m" type="number" value="4"><input class="finput" id="fbull-h" type="number" value="4"><input class="finput" id="fbull-n" type="number" value="35"></div>
+        <div class="feed-row-grid"><span><span class="pill p-Heifer">Heifer</span> <small style="color:var(--muted)">6–15 mo</small></span><input class="finput" id="fheif-m" type="number" value="2"><input class="finput" id="fheif-h" type="number" value="3"><input class="finput" id="fheif-n" type="number" value="25"></div>
+        <div style="padding:9px 0;border-bottom:1px solid var(--border);font-size:12px">
+          <div style="display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:8px;align-items:center">
+            <span><span class="pill p-Calf">Calf</span> <small style="color:var(--muted)">&lt;6 mo</small></span>
+            <div><input class="finput" id="fcalf-starter" type="number" value="0.5" style="width:75px"><div style="font-size:9px;color:var(--muted);margin-top:2px">Starter (kg)</div></div>
+            <div><input class="finput" id="fcalf-milk" type="number" value="4" style="width:75px"><div style="font-size:9px;color:var(--muted);margin-top:2px">Milk/CMR (L)</div></div>
+            <div style="font-size:10px;color:var(--muted)">per calf/day</div>
+          </div>
+        </div>
+        </div><!-- /feed-scroll -->
+      </div>
+      <div class="card">
+        <div class="card-head">Stock Levels</div>
+        <div style="display:flex;flex-direction:column;gap:13px">
+          <div><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px"><span>Dairy Meal</span><span style="font-weight:600;color:var(--coral)">1,240 kg</span></div><div class="stock-bar"><div style="height:100%;width:20%;background:var(--coral);border-radius:3px"></div></div></div>
+          <div><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px"><span>Hay / Silage</span><span style="font-weight:600;color:var(--amber)">3,800 kg</span></div><div class="stock-bar"><div style="height:100%;width:38%;background:var(--amber);border-radius:3px"></div></div></div>
+          <div><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px"><span>Minerals</span><span style="font-weight:600;color:var(--green)">280 kg</span></div><div class="stock-bar"><div style="height:100%;width:56%;background:var(--green-mid);border-radius:3px"></div></div></div>
+          <div><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px"><span>Salt Licks</span><span style="font-weight:600;color:var(--blue)">42 blocks</span></div><div class="stock-bar"><div style="height:100%;width:52%;background:var(--blue);border-radius:3px"></div></div></div>
+        </div>
+        <button class="btn btn-g btn-sm btn-full" style="margin-top:14px" onclick="openModal('modal-restock')">+ Record Restock</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head">Feeding Log <div class="card-head-right"><button class="btn btn-g btn-sm" onclick="openModal('modal-feed-log')">+ Log Today</button></div></div>
+      <div style="overflow-x:auto">
+      <table class="tbl"><thead><tr><th>Date</th><th>Grp A (kg)</th><th>Grp B (kg)</th><th>Grp C (kg)</th><th>Grp D (kg)</th><th>Bulling (kg)</th><th>Heifer (kg)</th><th>Calf Starter</th><th>Calf Milk (L)</th><th>Hay (kg)</th><th>Minerals</th><th>By</th></tr></thead>
+      <tbody id="feed-body">
+        <tr><td>Jun 4</td><td>504</td><td>490</td><td>260</td><td>252</td><td>120</td><td>80</td><td>15</td><td>40</td><td>736</td><td>7.6</td><td>Feeder</td></tr>
+        <tr><td>Jun 3</td><td>504</td><td>490</td><td>260</td><td>252</td><td>120</td><td>80</td><td>15</td><td>40</td><td>736</td><td>7.6</td><td>Feeder</td></tr>
+        <tr><td>Jun 2</td><td>504</td><td>490</td><td>260</td><td>252</td><td>120</td><td>80</td><td>15</td><td>40</td><td>736</td><td>7.6</td><td>Manager</td></tr>
+      </tbody></table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ FINANCE ═══ -->
+  <div class="page" id="page-finance">
+    <div class="fin-row">
+      <div class="fin-item"><div class="fi-label">Revenue (June)</div><div class="fi-value pos">KSh 486,200</div></div>
+      <div class="fin-item"><div class="fi-label">Expenses (June)</div><div class="fi-value neg">KSh 212,800</div></div>
+      <div class="fin-item"><div class="fi-label">Net Profit</div><div class="fi-value pos">KSh 273,400</div></div>
+    </div>
+    <div class="row2">
+      <div class="card">
+        <div class="card-head">Recent Transactions <div class="card-head-right"><button class="btn btn-g btn-sm" onclick="openModal('modal-tx')">+ Add</button></div></div>
+        <div id="tx-container">
+          <div class="tx-row"><div class="tx-icon" style="background:var(--green-light)">🥛</div><div style="flex:1"><div style="font-size:12px;font-weight:500">Milk sale — Jun 4</div><div style="font-size:10px;color:var(--muted)">New KCC, Nakuru</div></div><span class="tx-amt pos">+KSh 38,520</span></div>
+          <div class="tx-row"><div class="tx-icon" style="background:var(--coral-light)">💊</div><div style="flex:1"><div style="font-size:12px;font-weight:500">Veterinary fees</div><div style="font-size:10px;color:var(--muted)">Dr. Kamau — WF-088</div></div><span class="tx-amt neg">–KSh 4,500</span></div>
+          <div class="tx-row"><div class="tx-icon" style="background:var(--amber-light)">🌾</div><div style="flex:1"><div style="font-size:12px;font-weight:500">Dairy meal purchase</div><div style="font-size:10px;color:var(--muted)">Unga Group</div></div><span class="tx-amt neg">–KSh 28,000</span></div>
+          <div class="tx-row"><div class="tx-icon" style="background:var(--green-light)">🥛</div><div style="flex:1"><div style="font-size:12px;font-weight:500">Milk sale — Jun 3</div><div style="font-size:10px;color:var(--muted)">New KCC, Nakuru</div></div><span class="tx-amt pos">+KSh 37,320</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head">Expense Breakdown</div>
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <div><div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:4px"><span style="color:var(--muted)">Feed & Supplements</span><span style="font-weight:600">KSh 108,400 (51%)</span></div><div class="prog-bar" style="height:7px"><div class="prog-fill pf-g" style="width:51%"></div></div></div>
+          <div><div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:4px"><span style="color:var(--muted)">Labour</span><span style="font-weight:600">KSh 60,000 (28%)</span></div><div class="prog-bar" style="height:7px"><div class="prog-fill pf-a" style="width:28%"></div></div></div>
+          <div><div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:4px"><span style="color:var(--muted)">Veterinary</span><span style="font-weight:600">KSh 25,400 (12%)</span></div><div class="prog-bar" style="height:7px"><div class="prog-fill pf-b" style="width:12%"></div></div></div>
+          <div><div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:4px"><span style="color:var(--muted)">Utilities & Other</span><span style="font-weight:600">KSh 19,000 (9%)</span></div><div class="prog-bar" style="height:7px"><div class="prog-fill pf-r" style="width:9%"></div></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ REPORTS & EXPORT ═══ -->
+  <div class="page" id="page-reports">
+
+    <!-- Date range bar -->
+    <div class="card" style="margin-bottom:14px">
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+        <span style="font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">Report Period</span>
+        <input class="form-input" type="date" id="rpt-from" style="width:150px;margin:0" value="2026-06-01">
+        <span style="font-size:12px;color:var(--muted)">to</span>
+        <input class="form-input" type="date" id="rpt-to" style="width:150px;margin:0" value="2026-06-30">
+        <div style="display:flex;gap:6px;margin-left:auto;flex-wrap:wrap">
+          <button class="btn btn-o btn-sm" onclick="setRptPeriod('month')">This Month</button>
+          <button class="btn btn-o btn-sm" onclick="setRptPeriod('lastmonth')">Last Month</button>
+          <button class="btn btn-o btn-sm" onclick="setRptPeriod('quarter')">Quarter</button>
+          <button class="btn btn-o btn-sm" onclick="setRptPeriod('year')">Year</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Report cards grid -->
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;margin-bottom:18px">
+
+      <!-- 1. Herd Register -->
+      <div class="card rpt-card">
+        <div style="display:flex;align-items:flex-start;gap:12px">
+          <div class="rpt-icon" style="background:#e8f5ee;color:var(--green)">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="12" rx="9" ry="7"/><path d="M6 8c-1.5-1-3-1-3 1s1 3 3 3"/><path d="M18 8c1.5-1 3-1 3 1s-1 3-3 3"/><path d="M9 15c0 2 1.5 3 3 3s3-1 3-3"/></svg>
+          </div>
+          <div style="flex:1">
+            <div style="font-size:13px;font-weight:600;margin-bottom:3px">Herd Register</div>
+            <div style="font-size:11px;color:var(--muted);line-height:1.5">Full cattle list with ID, breed, DOB, age, group, status, weight, sire, dam. Includes calves, heifers &amp; bulling.</div>
+            <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap">
+              <button class="btn btn-g btn-sm" onclick="exportReport('herd-full')">⬇ Full Register</button>
+              <button class="btn btn-o btn-sm" onclick="exportReport('herd-lactating')">Lactating Only</button>
+              <button class="btn btn-o btn-sm" onclick="exportReport('herd-young')">Calves &amp; Heifers</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Milk Production -->
+      <div class="card rpt-card">
+        <div style="display:flex;align-items:flex-start;gap:12px">
+          <div class="rpt-icon" style="background:#e6f1fa;color:var(--blue)">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 2l1 5H7L6 2h2zM16 2l1 5h-2l-1-5h2z"/><path d="M5 7h14l-2 13H7L5 7z"/></svg>
+          </div>
+          <div style="flex:1">
+            <div style="font-size:13px;font-weight:600;margin-bottom:3px">Milk Production</div>
+            <div style="font-size:11px;color:var(--muted);line-height:1.5">Daily totals, per-cow yields, group summaries, AM vs PM split, trends over period.</div>
+            <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap">
+              <button class="btn btn-g btn-sm" onclick="exportReport('milk-full')">⬇ Full Report</button>
+              <button class="btn btn-o btn-sm" onclick="exportReport('milk-daily')">Daily Totals</button>
+              <button class="btn btn-o btn-sm" onclick="exportReport('milk-percow')">Per Cow</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. Feeding & Nutrition -->
+      <div class="card rpt-card">
+        <div style="display:flex;align-items:flex-start;gap:12px">
+          <div class="rpt-icon" style="background:#fef3e2;color:var(--amber)">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/><circle cx="7" cy="6" r="2" fill="currentColor"/><circle cx="7" cy="12" r="2" fill="currentColor"/><circle cx="7" cy="18" r="2" fill="currentColor"/></svg>
+          </div>
+          <div style="flex:1">
+            <div style="font-size:13px;font-weight:600;margin-bottom:3px">Feeding &amp; Nutrition</div>
+            <div style="font-size:11px;color:var(--muted);line-height:1.5">Feed logs by date, ration schedule per group (incl. calves/heifers/bulling), stock usage &amp; costs.</div>
+            <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap">
+              <button class="btn btn-g btn-sm" onclick="exportReport('feed-full')">⬇ Full Report</button>
+              <button class="btn btn-o btn-sm" onclick="exportReport('feed-rations')">Ration Schedule</button>
+              <button class="btn btn-o btn-sm" onclick="exportReport('feed-cost')">Feed Costs</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. Breeding & Reproduction -->
+      <div class="card rpt-card">
+        <div style="display:flex;align-items:flex-start;gap:12px">
+          <div class="rpt-icon" style="background:#fde8e8;color:var(--coral)">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+          </div>
+          <div style="flex:1">
+            <div style="font-size:13px;font-weight:600;margin-bottom:3px">Breeding &amp; Reproduction</div>
+            <div style="font-size:11px;color:var(--muted);line-height:1.5">AI records, service dates, expected calving, pregnancy status, calving history &amp; intervals.</div>
+            <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap">
+              <button class="btn btn-g btn-sm" onclick="exportReport('breeding-full')">⬇ Full Report</button>
+              <button class="btn btn-o btn-sm" onclick="exportReport('breeding-due')">Due This Month</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5. Health & Treatments -->
+      <div class="card rpt-card">
+        <div style="display:flex;align-items:flex-start;gap:12px">
+          <div class="rpt-icon" style="background:#fde8e8;color:#a02020">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+          </div>
+          <div style="flex:1">
+            <div style="font-size:13px;font-weight:600;margin-bottom:3px">Health &amp; Treatments</div>
+            <div style="font-size:11px;color:var(--muted);line-height:1.5">Treatment records, medication used, vet visits, vaccination schedule, health incidents per animal.</div>
+            <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap">
+              <button class="btn btn-g btn-sm" onclick="exportReport('health-full')">⬇ Full Report</button>
+              <button class="btn btn-o btn-sm" onclick="exportReport('health-active')">Active Cases</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 6. Finance -->
+      <div class="card rpt-card">
+        <div style="display:flex;align-items:flex-start;gap:12px">
+          <div class="rpt-icon" style="background:#e8f5ee;color:var(--green)">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+          </div>
+          <div style="flex:1">
+            <div style="font-size:13px;font-weight:600;margin-bottom:3px">Finance Report</div>
+            <div style="font-size:11px;color:var(--muted);line-height:1.5">Revenue, expenses, profit/loss, expense breakdown by category, milk revenue per litre trends.</div>
+            <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap">
+              <button class="btn btn-g btn-sm" onclick="exportReport('finance-full')">⬇ Full Report</button>
+              <button class="btn btn-o btn-sm" onclick="exportReport('finance-pl')">P&amp;L Summary</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 7. Lineage & Genetics -->
+      <div class="card rpt-card">
+        <div style="display:flex;align-items:flex-start;gap:12px">
+          <div class="rpt-icon" style="background:#ede8fc;color:var(--purple)">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          </div>
+          <div style="flex:1">
+            <div style="font-size:13px;font-weight:600;margin-bottom:3px">Lineage &amp; Genetics</div>
+            <div style="font-size:11px;color:var(--muted);line-height:1.5">Sire/dam tree, genetic traits, breed composition, progeny records for each bull used.</div>
+            <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap">
+              <button class="btn btn-g btn-sm" onclick="exportReport('lineage-full')">⬇ Full Lineage</button>
+              <button class="btn btn-o btn-sm" onclick="exportReport('lineage-bulls')">By Sire</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 8. Full Farm Summary -->
+      <div class="card rpt-card" style="border:2px solid var(--green-mid)">
+        <div style="display:flex;align-items:flex-start;gap:12px">
+          <div class="rpt-icon" style="background:var(--green);color:#fff">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+          </div>
+          <div style="flex:1">
+            <div style="font-size:13px;font-weight:600;margin-bottom:3px">Full Farm Summary <span style="font-size:10px;background:var(--green-light);color:var(--green);border-radius:4px;padding:1px 6px;margin-left:4px">All-in-one</span></div>
+            <div style="font-size:11px;color:var(--muted);line-height:1.5">Everything in one workbook: herd, milk, feeding, breeding, health, finance — 8 tabs, ready for your accountant or vet.</div>
+            <div style="margin-top:10px;display:flex;gap:6px">
+              <button class="btn btn-g btn-sm" style="background:var(--green);border-color:var(--green)" onclick="exportReport('master')">⬇ Download Master Report</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /grid -->
+
+    <!-- Export log -->
+    <div class="card">
+      <div class="card-head">Recent Exports</div>
+      <div style="overflow-x:auto">
+      <table class="tbl"><thead><tr><th>Report</th><th>Period</th><th>Exported By</th><th>Date &amp; Time</th><th>File</th></tr></thead>
+      <tbody id="export-log-body">
+        <tr><td>Full Farm Summary</td><td>May 2026</td><td>Manager</td><td>Jun 1, 2026 08:12</td><td style="color:var(--green);font-size:11px">Wileli_Master_20260601.xlsx</td></tr>
+        <tr><td>Milk Production</td><td>May 2026</td><td>Manager</td><td>May 31, 2026 17:44</td><td style="color:var(--green);font-size:11px">Wileli_Milk_20260531.xlsx</td></tr>
+        <tr><td>Herd Register</td><td>All records</td><td>Manager</td><td>May 28, 2026 09:05</td><td style="color:var(--green);font-size:11px">Wileli_Cattle_20260528.xlsx</td></tr>
+      </tbody></table>
+      </div>
+    </div>
+
+  </div><!-- /page-reports -->
+
+  </div><!-- /content -->
+</div><!-- /main -->
+
+<!-- ═══ MODALS ═══ -->
+<div class="modal-overlay" id="modal-add-cow">
+  <div class="modal"><h3>Add New Animal</h3>
+    <div class="form-grid">
+      <div class="form-row"><label class="form-label">Animal ID</label><input class="form-input" id="nc-id" placeholder="WF-143"></div>
+      <div class="form-row"><label class="form-label">Name</label><input class="form-input" id="nc-name" placeholder="Zawadi"></div>
+      <div class="form-row"><label class="form-label">Breed</label><select class="form-select" id="nc-breed"><option>Friesian</option><option>Ayrshire</option><option>Guernsey</option><option>Jersey</option><option>Sahiwal</option></select></div>
+      <div class="form-row"><label class="form-label">Date of Birth</label><input class="form-input" type="date" id="nc-dob"></div>
+      <div class="form-row"><label class="form-label">Animal Type</label><select class="form-select" id="nc-type" onchange="updateGroupOptions()"><option value="cow">Cow (Milking)</option><option value="heifer">Heifer</option><option value="bulling">Bulling Heifer</option><option value="calf">Calf</option></select></div>
+      <div class="form-row"><label class="form-label">Status</label><select class="form-select" id="nc-status"><option>Lactating</option><option>Pregnant</option><option>Dry</option></select></div>
+      <div class="form-row"><label class="form-label">Group</label><select class="form-select" id="nc-group"><option value="A">Group A – High</option><option value="B">Group B – Medium</option><option value="C">Group C – Low</option><option value="D">Group D – Dry/Preg</option><option value="Heifer">Heifers</option><option value="Bulling">Bulling</option><option value="Calf">Calves</option></select></div>
+      <div class="form-row"><label class="form-label">Weight (kg)</label><input class="form-input" type="number" id="nc-weight" placeholder="480"></div>
+      <div class="form-row"><label class="form-label">Sire ID</label><input class="form-input" id="nc-sire" placeholder="Bull ID / Unknown"></div>
+      <div class="form-row"><label class="form-label">Dam ID</label><input class="form-input" id="nc-dam" placeholder="WF-XXX"></div>
+      <div class="form-row"><label class="form-label">Entry Date</label><input class="form-input" type="date" id="nc-entry"></div>
+    </div>
+    <div id="nc-age-preview" style="font-size:11px;color:var(--muted);margin-top:-6px;margin-bottom:8px"></div>
+    <div class="modal-footer"><button class="btn btn-o" onclick="closeModal('modal-add-cow')">Cancel</button><button class="btn btn-g" onclick="addCow()">Add Animal</button></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-edit-lineage">
+  <div class="modal"><h3>Edit Lineage Record</h3>
+    <div class="form-row"><label class="form-label">Animal ID</label><input class="form-input" id="el-id" placeholder="WF-001"></div>
+    <div class="form-grid">
+      <div class="form-row"><label class="form-label">Sire ID</label><input class="form-input" id="el-sire" placeholder="Bull / Semen code"></div>
+      <div class="form-row"><label class="form-label">Sire Name</label><input class="form-input" id="el-sire-name" placeholder="e.g. Baron"></div>
+      <div class="form-row"><label class="form-label">Sire Breed</label><input class="form-input" id="el-sire-breed" placeholder="Friesian"></div>
+      <div class="form-row"><label class="form-label">Dam ID</label><input class="form-input" id="el-dam" placeholder="WF-XXX"></div>
+      <div class="form-row"><label class="form-label">Paternal Grandsire</label><input class="form-input" id="el-pgs" placeholder="ID / Unknown"></div>
+      <div class="form-row"><label class="form-label">Paternal Granddam</label><input class="form-input" id="el-pgd" placeholder="ID / Unknown"></div>
+    </div>
+    <div class="form-row"><label class="form-label">Traits (comma-separated)</label><input class="form-input" id="el-traits" placeholder="High milk fat, Easy calving, Disease resistant"></div>
+    <div class="form-row"><label class="form-label">Notes</label><textarea class="form-textarea" id="el-notes" placeholder="Any additional lineage notes..."></textarea></div>
+    <div class="modal-footer"><button class="btn btn-o" onclick="closeModal('modal-edit-lineage')">Cancel</button><button class="btn btn-g" onclick="showToast('Lineage updated ✓');closeModal('modal-edit-lineage')">Save</button></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-milk-entry">
+  <div class="modal"><h3>Record Milk Session</h3>
+    <div class="form-grid">
+      <div class="form-row"><label class="form-label">Date</label><input class="form-input" type="date" id="me-date"></div>
+      <div class="form-row"><label class="form-label">Session</label><select class="form-select" id="me-session"><option>Morning (AM)</option><option>Evening (PM)</option></select></div>
+    </div>
+    <div style="font-size:11px;color:var(--muted);margin-bottom:10px;text-transform:uppercase;letter-spacing:.06em">Enter yield per cow (L)</div>
+    <div id="per-cow-inputs" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;max-height:320px;overflow-y:auto"></div>
+    <div class="modal-footer"><button class="btn btn-o" onclick="closeModal('modal-milk-entry')">Cancel</button><button class="btn btn-g" onclick="saveMilkSession()">Save Session</button></div>
+  </div>
+</div>
+
+<!-- ═══ MILK DISTRIBUTION MODAL ═══ -->
+<div class="modal-overlay" id="modal-distribution">
+  <div class="modal" style="width:520px">
+    <h3>🥛 Log Milk Distribution</h3>
+    <div style="background:var(--green-light);border:1px solid var(--green-mid);border-radius:8px;padding:10px 14px;font-size:12px;color:var(--green);margin-bottom:14px">
+      Total produced today: <strong id="md-total-display">1,284 L</strong> &nbsp;·&nbsp; Remaining to allocate: <strong id="md-remaining">1,284 L</strong>
+    </div>
+    <div class="form-grid">
+      <div class="form-row"><label class="form-label">Date</label><input class="form-input" type="date" id="md-date"></div>
+      <div class="form-row"><label class="form-label">Session</label>
+        <select class="form-select" id="md-session">
+          <option>AM + PM (Full Day)</option><option>AM Only</option><option>PM Only</option>
+        </select>
+      </div>
+    </div>
+
+    <div style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:12px 0 8px">Internal Allocations (not sold)</div>
+    <div class="form-grid">
+      <div class="form-row">
+        <label class="form-label">👤 Staff (litres)</label>
+        <input class="form-input" type="number" id="md-staff" placeholder="e.g. 24" oninput="updateMdRemaining()">
+      </div>
+      <div class="form-row">
+        <label class="form-label">🧑‍💼 Director (litres)</label>
+        <input class="form-input" type="number" id="md-director" placeholder="e.g. 8" oninput="updateMdRemaining()">
+      </div>
+      <div class="form-row">
+        <label class="form-label">❄️ Chiller / Storage (litres)</label>
+        <input class="form-input" type="number" id="md-chiller" placeholder="e.g. 0" oninput="updateMdRemaining()">
+      </div>
+    </div>
+
+    <div style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:12px 0 8px">🏪 Gate Sales</div>
+    <div class="form-grid">
+      <div class="form-row">
+        <label class="form-label">Litres Sold at Gate</label>
+        <input class="form-input" type="number" id="md-gate" placeholder="auto-fills remaining" oninput="updateMdRemaining()">
+        <div style="font-size:10px;color:var(--muted);margin-top:3px">Or leave blank to auto-fill remaining</div>
+      </div>
+      <div class="form-row">
+        <label class="form-label">Price per Litre (KSh)</label>
+        <input class="form-input" type="number" id="md-price" value="50" oninput="updateMdRemaining()">
+      </div>
+      <div class="form-row">
+        <label class="form-label">💵 Cash Received (KSh)</label>
+        <input class="form-input" type="number" id="md-cash" placeholder="e.g. 36,240" oninput="updateMdRemaining()">
+      </div>
+      <div class="form-row">
+        <label class="form-label">📱 M-Pesa Received (KSh)</label>
+        <input class="form-input" type="number" id="md-mpesa" placeholder="e.g. 24,160" oninput="updateMdRemaining()">
+      </div>
+    </div>
+
+    <!-- Running balance preview -->
+    <div id="md-balance-preview" style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px 14px;margin-top:10px;font-size:12px;display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:8px;text-align:center">
+      <div><div style="color:var(--muted);font-size:10px">Staff+Director</div><div style="font-weight:600" id="mbp-internal">0 L</div></div>
+      <div><div style="color:var(--muted);font-size:10px">Chiller</div><div style="font-weight:600" id="mbp-chiller">0 L</div></div>
+      <div><div style="color:var(--muted);font-size:10px">Gate</div><div style="font-weight:600" id="mbp-gate">0 L</div></div>
+      <div><div style="color:var(--muted);font-size:10px">Revenue</div><div style="font-weight:600;color:var(--green)" id="mbp-rev">KSh 0</div></div>
+    </div>
+    <div id="md-warning" style="font-size:11px;color:var(--coral);margin-top:6px;display:none">⚠ Allocated litres exceed today's production</div>
+
+    <div class="modal-footer">
+      <button class="btn btn-o" onclick="closeModal('modal-distribution')">Cancel</button>
+      <button class="btn btn-g" onclick="saveDistribution()">✓ Save Distribution</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ BULK / BIO SALE MODAL ═══ -->
+<div class="modal-overlay" id="modal-bulk-sale">
+  <div class="modal" style="width:480px">
+    <h3>🏭 Record Bulk Sale — Bio Buyer</h3>
+    <div style="background:#e6f1fa;border:1px solid #b0d4ec;border-radius:8px;padding:10px 14px;font-size:12px;color:var(--blue);margin-bottom:14px">
+      Current chiller balance: <strong id="bs-chiller-display">124 L</strong> available to sell
+    </div>
+    <div class="form-grid">
+      <div class="form-row"><label class="form-label">Sale Date</label><input class="form-input" type="date" id="bs-date"></div>
+      <div class="form-row">
+        <label class="form-label">Litres Sold</label>
+        <input class="form-input" type="number" id="bs-litres" placeholder="e.g. 420" oninput="updateBsTotal()">
+        <div style="font-size:10px;color:var(--muted);margin-top:3px">Must not exceed chiller balance</div>
+      </div>
+      <div class="form-row">
+        <label class="form-label">Price per Litre (KSh)</label>
+        <input class="form-input" type="number" id="bs-price" value="42" oninput="updateBsTotal()">
+        <div style="font-size:10px;color:var(--muted);margin-top:3px">Bio price is usually lower than gate</div>
+      </div>
+      <div class="form-row">
+        <label class="form-label">Payment Method</label>
+        <select class="form-select" id="bs-payment">
+          <option>M-Pesa</option><option>Bank Transfer</option><option>Cash</option><option>Cheque</option>
+        </select>
+      </div>
+      <div class="form-row"><label class="form-label">Buyer / Company</label><input class="form-input" id="bs-buyer" value="Bio Foods KE" placeholder="Bio Foods KE"></div>
+      <div class="form-row"><label class="form-label">Invoice / Reference No.</label><input class="form-input" id="bs-ref" placeholder="INV-0442"></div>
+    </div>
+    <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px 16px;margin-top:10px;display:flex;justify-content:space-between;align-items:center">
+      <div>
+        <div style="font-size:11px;color:var(--muted)">Total Sale Value</div>
+        <div style="font-size:22px;font-weight:700;color:var(--blue)" id="bs-total-preview">KSh 0</div>
+      </div>
+      <div style="text-align:right">
+        <div style="font-size:11px;color:var(--muted)">Chiller after sale</div>
+        <div style="font-size:18px;font-weight:700" id="bs-chiller-after">124 L</div>
+      </div>
+    </div>
+    <div id="bs-warning" style="font-size:11px;color:var(--coral);margin-top:6px;display:none">⚠ Litres exceed chiller balance</div>
+    <div class="modal-footer">
+      <button class="btn btn-o" onclick="closeModal('modal-bulk-sale')">Cancel</button>
+      <button class="btn btn-g" style="background:var(--blue);border-color:var(--blue)" onclick="saveBulkSale()">✓ Record Bulk Sale</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-feed-log">
+  <div class="modal" style="width:520px"><h3>🌾 Log Today's Feeding</h3>
+    <div class="form-row"><label class="form-label">Date</label><input class="form-input" type="date" id="fl-date"></div>
+    <div style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:4px 0 10px">Dairy Meal (kg total per group)</div>
+    <div class="form-grid">
+      <div class="form-row"><label class="form-label">Grp A – High Yield</label><input class="form-input" type="number" id="fl-a" placeholder="504"></div>
+      <div class="form-row"><label class="form-label">Grp B – Medium</label><input class="form-input" type="number" id="fl-b" placeholder="490"></div>
+      <div class="form-row"><label class="form-label">Grp C – Low Yield</label><input class="form-input" type="number" id="fl-c" placeholder="260"></div>
+      <div class="form-row"><label class="form-label">Grp D – Dry/Preg</label><input class="form-input" type="number" id="fl-d" placeholder="252"></div>
+      <div class="form-row"><label class="form-label">🐄 Bulling Heifers</label><input class="form-input" type="number" id="fl-bulling" placeholder="120"></div>
+      <div class="form-row"><label class="form-label">🌱 Heifers</label><input class="form-input" type="number" id="fl-heifer" placeholder="80"></div>
+      <div class="form-row"><label class="form-label">🍼 Calves – Starter (kg)</label><input class="form-input" type="number" id="fl-calf" placeholder="30"></div>
+      <div class="form-row"><label class="form-label">🍼 Calves – Milk/CMR (L)</label><input class="form-input" type="number" id="fl-calfmilk" placeholder="40"></div>
+      <div class="form-row"><label class="form-label">Total Hay / Silage (kg)</label><input class="form-input" type="number" id="fl-hay" placeholder="736"></div>
+      <div class="form-row"><label class="form-label">Minerals (kg)</label><input class="form-input" type="number" id="fl-min" placeholder="7.6"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-o" onclick="closeModal('modal-feed-log')">Cancel</button>
+      <button class="btn btn-g" onclick="addFeedLog()">✓ Save Feed Log</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-restock">
+  <div class="modal"><h3>Record Stock Restock</h3>
+    <div class="form-grid">
+      <div class="form-row"><label class="form-label">Feed Type</label><select class="form-select" id="rs-type"><option>Dairy Meal</option><option>Hay / Silage</option><option>Minerals</option><option>Salt Licks</option></select></div>
+      <div class="form-row"><label class="form-label">Quantity</label><input class="form-input" type="number" id="rs-qty" placeholder="500"></div>
+      <div class="form-row"><label class="form-label">Cost (KSh)</label><input class="form-input" type="number" id="rs-cost" placeholder="28000"></div>
+      <div class="form-row"><label class="form-label">Supplier</label><input class="form-input" id="rs-sup" placeholder="Unga Group"></div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-o" onclick="closeModal('modal-restock')">Cancel</button><button class="btn btn-g" onclick="showToast('Stock restocked ✓');closeModal('modal-restock')">Save</button></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-add-breeding">
+  <div class="modal"><h3>🐄 Add Breeding Record</h3>
+    <div class="form-grid">
+      <div class="form-row"><label class="form-label">Animal ID</label><input class="form-input" id="br-id" placeholder="WF-012" oninput="this.value=this.value.toUpperCase()"></div>
+      <div class="form-row"><label class="form-label">Insemination Date</label><input class="form-input" type="date" id="br-date"></div>
+      <div class="form-row"><label class="form-label">Sire / Semen Code</label><input class="form-input" id="br-bull" placeholder="e.g. BARON-KE01"></div>
+      <div class="form-row"><label class="form-label">Method</label>
+        <select class="form-select" id="br-method">
+          <option value="AI">AI (Artificial Insemination)</option>
+          <option value="Natural">Natural Service</option>
+        </select>
+      </div>
+    </div>
+    <div style="background:var(--blue-light);border:1px solid #b0d4ec;border-radius:8px;padding:10px 14px;font-size:12px;color:var(--blue);margin-top:4px">
+      Expected calving date will be calculated automatically (283 days from insemination)
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-o" onclick="closeModal('modal-add-breeding')">Cancel</button>
+      <button class="btn btn-g" onclick="saveBreedingRecord()">✓ Save Record</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-treatment">
+  <div class="modal"><h3>🏥 Add Treatment Record</h3>
+    <div class="form-grid">
+      <div class="form-row"><label class="form-label">Animal ID</label><input class="form-input" id="tr-id" placeholder="WF-088" oninput="this.value=this.value.toUpperCase()"></div>
+      <div class="form-row"><label class="form-label">Date</label><input class="form-input" type="date" id="tr-date"></div>
+      <div class="form-row"><label class="form-label">Condition / Diagnosis</label><input class="form-input" id="tr-cond" placeholder="e.g. Mastitis, Bloat"></div>
+      <div class="form-row"><label class="form-label">Treatment / Drug</label><input class="form-input" id="tr-treat" placeholder="Drug / procedure"></div>
+      <div class="form-row"><label class="form-label">Vet / Staff</label><input class="form-input" id="tr-vet" placeholder="Dr. Kamau"></div>
+      <div class="form-row"><label class="form-label">Status</label>
+        <select class="form-select" id="tr-status">
+          <option value="Ongoing">Ongoing</option>
+          <option value="Improving">Improving</option>
+          <option value="Resolved">Resolved</option>
+        </select>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-o" onclick="closeModal('modal-treatment')">Cancel</button>
+      <button class="btn btn-g" onclick="saveTreatment()">✓ Save Record</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-tx">
+  <div class="modal"><h3>Add Transaction</h3>
+    <div class="form-grid">
+      <div class="form-row"><label class="form-label">Type</label><select class="form-select" id="tx-type"><option>Income</option><option>Expense</option></select></div>
+      <div class="form-row"><label class="form-label">Amount (KSh)</label><input class="form-input" type="number" id="tx-amt" placeholder="0"></div>
+      <div class="form-row"><label class="form-label">Description</label><input class="form-input" id="tx-desc" placeholder="Milk sale / Feed purchase..."></div>
+      <div class="form-row"><label class="form-label">Date</label><input class="form-input" type="date" id="tx-date"></div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-o" onclick="closeModal('modal-tx')">Cancel</button><button class="btn btn-g" onclick="addTransaction()">Save</button></div>
+  </div>
+</div>
+
+<!-- ═══ IMPORT EXCEL MODAL ═══ -->
+<div class="modal-overlay" id="modal-import-excel">
+  <div class="modal" style="width:540px">
+    <h3>📥 Import Animal Records from Excel</h3>
+
+    <!-- Drop zone -->
+    <div id="import-dropzone" style="border:2px dashed var(--border);border-radius:10px;padding:28px 20px;text-align:center;cursor:pointer;transition:.15s;margin-bottom:14px;background:var(--bg)" onclick="document.getElementById('import-file-input').click()" ondragover="importDragOver(event)" ondragleave="importDragLeave(event)" ondrop="importDrop(event)">
+      <div style="font-size:28px;margin-bottom:6px">📊</div>
+      <div style="font-size:13px;font-weight:600;color:var(--text)">Click or drag &amp; drop your Excel file here</div>
+      <div style="font-size:11px;color:var(--muted);margin-top:4px">Supports .xlsx and .xls files</div>
+      <input type="file" id="import-file-input" accept=".xlsx,.xls" style="display:none" onchange="importFileChosen(this)">
+    </div>
+
+    <!-- Template download hint -->
+    <div style="background:var(--blue-light);border:1px solid #b0d4ec;border-radius:8px;padding:10px 14px;font-size:11px;color:var(--blue);margin-bottom:14px;line-height:1.7">
+      <b>Required columns:</b> ID, Name, Breed, DOB (date of birth), Group, Status<br>
+      <b>Group options:</b> A, B, C, D (milking) · <span style="color:#b0459a">Calf</span> · <span style="color:#1a8a5c">Heifer</span> · <span style="color:#b07820">Bulling</span><br>
+      <b>Status options:</b> lactating · pregnant · dry · sick · calf · heifer · bulling<br>
+      <span style="color:var(--muted)">Optional: Last Yield (L), Weight (kg), Sire, Dam, Traits, Notes</span><br>
+      <button class="btn btn-o btn-sm" style="margin-top:6px;font-size:10px" onclick="downloadImportTemplate()">⬇ Download Template</button>
+    </div>
+
+    <!-- Preview table -->
+    <div id="import-preview" style="display:none">
+      <div style="font-size:12px;font-weight:600;margin-bottom:6px" id="import-preview-label"></div>
+      <div style="overflow-x:auto;max-height:200px;overflow-y:auto;border:1px solid var(--border);border-radius:8px">
+        <table class="tbl" id="import-preview-tbl">
+          <thead><tr id="import-preview-head"></tr></thead>
+          <tbody id="import-preview-body"></tbody>
+        </table>
+      </div>
+      <div id="import-warnings" style="margin-top:8px;font-size:11px;color:var(--amber)"></div>
+    </div>
+
+    <div class="modal-footer" style="margin-top:14px">
+      <button class="btn btn-o" onclick="closeModal('modal-import-excel');resetImport()">Cancel</button>
+      <button class="btn btn-g" id="import-confirm-btn" style="display:none" onclick="confirmImport()">✓ Import Records</button>
+    </div>
+  </div>
+</div>
+
+<div style="position:fixed;bottom:0;left:220px;right:0;background:var(--card);border-top:1px solid var(--border);padding:7px 24px;font-size:10px;color:var(--muted);display:flex;align-items:center;justify-content:space-between;z-index:50">
+  <span>Wileli Farm Management System · Ngata, Nakuru County</span>
+  <span>© 2026 <a href="https://tecnico.co.ke" target="_blank" style="color:var(--green);text-decoration:none;font-weight:600">Tecnico.co.ke</a> · All rights reserved</span>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ══════════ DATA ══════════ */
+
+// Role definitions — add/remove emails here anytime
+const ADMIN_PAGES = ['overview','cattle','lineage','groups','breeding','health','milk','feeding','finance','reports'];
+const MILK_PAGES  = ['milk','cattle'];
+const FEED_PAGES  = ['feeding','groups','cattle'];
+const VET_PAGES   = ['health','breeding','cattle','lineage','overview','reports'];
+const VETMILK_PAGES = ['health','breeding','milk','cattle','lineage','overview','reports'];
+
+const EMAIL_ROLES = {
+  'owinyomichael@gmail.com':        {role:'Administrator',    pages:ADMIN_PAGES,  color:'#1a1a17', initials:'OM'},
+  'ruttokj@gmail.com':              {role:'Administrator',    pages:ADMIN_PAGES,  color:'#2d9460', initials:'RK'},
+  'wilelingataclerk@gmail.com':     {role:'Administrator',    pages:ADMIN_PAGES,  color:'#5a3db0', initials:'WC'},
+  'alfrida.boinett@gmail.com':      {role:'Administrator',    pages:ADMIN_PAGES,  color:'#c97d1a', initials:'AB'},
+  'wilelidairysupervisor@gmail.com':{role:'Vet & Milk Staff', pages:VETMILK_PAGES,color:'#1a5c8a', initials:'DS'},
+};
+
+// Fallback local accounts (used if Firebase Auth not set up yet)
+const USERS = {
+  admin:  {pass:'farm2026', name:'Admin',      role:'Administrator',    initials:'AD', color:'#2d9460', pages:ADMIN_PAGES},
+  milker: {pass:'milk123',  name:'Milk Staff', role:'Milk Recording',   initials:'MS', color:'#1a5c8a', pages:MILK_PAGES},
+  feeder: {pass:'feed123',  name:'Feed Staff', role:'Feeding',          initials:'FS', color:'#c97d1a', pages:FEED_PAGES},
+  vet:    {pass:'vet2026',  name:'Vet',        role:'Veterinarian',     initials:'VK', color:'#c94040', pages:VET_PAGES},
+};
+
+// Map page-id → nav-item-id
+const NAV_MAP = {
+  overview:'ni-overview',cattle:'ni-cattle',lineage:'ni-lineage',
+  groups:'ni-groups',breeding:'ni-breeding',health:'ni-health',
+  milk:'ni-milk',feeding:'ni-feeding',finance:'ni-finance',reports:'ni-reports'
+};
+const SECTION_PAGES = {
+  'ns-main':['overview'],'ns-herd':['cattle','lineage','groups','breeding','health'],
+  'ns-prod':['milk','feeding'],'ns-fin':['finance'],'ns-rep':['reports']
+};
+
+let currentUser = null;
+
+const CATTLE = [
+  {id:'WF-001',name:'Amina',breed:'Friesian',age:'4y 3m',group:'A',status:'lactating',yield:22.4,weight:520,entry:'Mar 2022',sire:'BARON-KE01',dam:'WF-019-GEN1',
+   sire_name:'Baron',sire_breed:'Friesian',dam_name:'Hasira\'s Mother',pgSire:'ALTA-USA',pgDam:'KE-Heritage',traits:['High milk yield','Disease resistant','Easy temperament'],notes:'Consistent top producer. Peak yield 31 L at 3rd lactation.'},
+  {id:'WF-002',name:'Zawadi',breed:'Friesian',age:'5y 1m',group:'D',status:'pregnant',yield:0,weight:545,entry:'Jan 2021',sire:'NOVA-KE',dam:'WF-LEGACY-F',
+   sire_name:'Nova',sire_breed:'Friesian',dam_name:'Legacy Friesian',pgSire:'Unknown',pgDam:'Unknown',traits:['Large frame','Good fertility','Strong hooves'],notes:'3rd pregnancy. Previous calvings easy.'},
+  {id:'WF-003',name:'Kipawa',breed:'Ayrshire',age:'3y 8m',group:'B',status:'lactating',yield:18.1,weight:480,entry:'Oct 2022',sire:'AYRSHIRE-BULL-K',dam:'WF-AYRSHIRE-M',
+   sire_name:'Kilimia',sire_breed:'Ayrshire',dam_name:'Mama Kipawa',pgSire:'UK-Ayr-22',pgDam:'Unknown',traits:['High fat content','Efficient feed conversion'],notes:''},
+  {id:'WF-007',name:'Dalili',breed:'Friesian',age:'4y',group:'A',status:'lactating',yield:26.1,weight:528,entry:'Jun 2022',sire:'BARON-KE01',dam:'WF-001',
+   sire_name:'Baron',sire_breed:'Friesian',dam_name:'Amina (WF-001)',pgSire:'ALTA-USA',pgDam:'WF-019-GEN1',traits:['Very high yield','Direct offspring of Amina'],notes:'Daughter of WF-001 Amina. Inherits mother\'s strong yield.'},
+  {id:'WF-019',name:'Hasira',breed:'Friesian',age:'3y 6m',group:'A',status:'lactating',yield:25.7,weight:515,entry:'Dec 2022',sire:'NOVA-KE',dam:'WF-002',
+   sire_name:'Nova',sire_breed:'Friesian',dam_name:'Zawadi (WF-002)',pgSire:'Unknown',pgDam:'WF-LEGACY-F',traits:['High milk yield','Calm temperament','Strong immunity'],notes:''},
+  {id:'WF-033',name:'Mwangi',breed:'Friesian',age:'6y 2m',group:'D',status:'sick',yield:0,weight:560,entry:'Apr 2020',sire:'Unknown',dam:'Unknown',
+   sire_name:'Unknown',sire_breed:'Unknown',dam_name:'Unknown',pgSire:'Unknown',pgDam:'Unknown',traits:['Large frame'],notes:''},
+  {id:'WF-044',name:'Baraka',breed:'Ayrshire',age:'4y',group:'D',status:'pregnant',yield:0,weight:490,entry:'Jun 2022',sire:'AYRSHIRE-BULL-K',dam:'WF-003',
+   sire_name:'Kilimia',sire_breed:'Ayrshire',dam_name:'Kipawa (WF-003)',pgSire:'UK-Ayr-22',pgDam:'WF-AYRSHIRE-M',traits:['Daughter of Kipawa','High fat milk'],notes:''},
+  {id:'WF-056',name:'Furaha',breed:'Guernsey',age:'2y 9m',group:'B',status:'lactating',yield:14.8,weight:430,entry:'Sep 2023',sire:'GUERNSEY-KE',dam:'WF-GUEN-F',
+   sire_name:'Jua',sire_breed:'Guernsey',dam_name:'Guernsey Dam',pgSire:'Unknown',pgDam:'Unknown',traits:['High butter fat','Docile temperament'],notes:''},
+  {id:'WF-088',name:'Rehema',breed:'Friesian',age:'5y',group:'C',status:'sick',yield:12.2,weight:498,entry:'Jun 2021',sire:'BARON-KE01',dam:'WF-LEGACY-F',
+   sire_name:'Baron',sire_breed:'Friesian',dam_name:'Legacy Friesian',pgSire:'ALTA-USA',pgDam:'Unknown',traits:['Susceptible to mastitis'],notes:'Currently under treatment for mastitis.'},
+  {id:'WF-099',name:'Tumaini',breed:'Ayrshire',age:'3y 2m',group:'D',status:'dry',yield:0,weight:465,entry:'Apr 2023',sire:'AYRSHIRE-BULL-K',dam:'WF-003',
+   sire_name:'Kilimia',sire_breed:'Ayrshire',dam_name:'Kipawa (WF-003)',pgSire:'UK-Ayr-22',pgDam:'WF-AYRSHIRE-M',traits:['Sister of Baraka (WF-044)','Good body condition'],notes:''},
+  {id:'WF-112',name:'Imani',breed:'Jersey',dob:'2024-12-01',age:'1y 6m',group:'Heifer',status:'heifer',yield:0,weight:180,entry:'Dec 2024',sire:'JERSEY-BULL',dam:'WF-JERSEY-M',
+   sire_name:'Baridi',sire_breed:'Jersey',dam_name:'Jersey Dam',pgSire:'Unknown',pgDam:'Unknown',traits:['Very high fat %','Small frame','Efficient'],notes:'Heifer. Not yet in production.'},
+  {id:'WF-125',name:'Tulia',breed:'Friesian',dob:'2024-04-15',age:'1y 1m',group:'Bulling',status:'bulling',yield:0,weight:305,entry:'Apr 2024',sire:'BARON-KE01',dam:'WF-007',
+   sire_name:'Baron',sire_breed:'Friesian',dam_name:'Dalili (WF-007)',pgSire:'ALTA-USA',pgDam:'WF-019-GEN1',traits:['Daughter of Dalili','Strong frame'],notes:'Approaching first service weight.'},
+  {id:'WF-131',name:'Nuru',breed:'Ayrshire',dob:'2026-01-20',age:'4m',group:'Calf',status:'calf',yield:0,weight:82,entry:'Jan 2026',sire:'AYRSHIRE-BULL-K',dam:'WF-003',
+   sire_name:'Kilimia',sire_breed:'Ayrshire',dam_name:'Kipawa (WF-003)',pgSire:'UK-Ayr-22',pgDam:'WF-AYRSHIRE-M',traits:['Female calf','Good birth weight'],notes:'Jan 2026 calf. On CMR 4L/day.'},
+  {id:'WF-132',name:'Baridi',breed:'Friesian',dob:'2026-03-05',age:'3m',group:'Calf',status:'calf',yield:0,weight:68,entry:'Mar 2026',sire:'NOVA-KE',dam:'WF-002',
+   sire_name:'Nova',sire_breed:'Friesian',dam_name:'Zawadi (WF-002)',pgSire:'Unknown',pgDam:'WF-LEGACY-F',traits:['Female calf'],notes:'Mar 2026 calf from Zawadi.'},
+];
+
+// Per-cow milk yields (today)
+let cowYields = {};
+CATTLE.filter(c=>c.status==='lactating').forEach(c=>{cowYields[c.id]={am:+(c.yield*0.55).toFixed(1),pm:+(c.yield*0.45).toFixed(1),total:c.yield};});
+
+const GROUPS = [
+  {id:'A',label:'Group A',level:'High (>20 L/day)',color:'p-A',border:'#7c6dd8',count:28,avgYield:24.3,week:4773,members:['WF-001','WF-007','WF-019','+25 more']},
+  {id:'B',label:'Group B',level:'Medium (12–20 L/day)',color:'p-B',border:'#4a8ec2',count:35,avgYield:16.1,week:3940,members:['WF-003','WF-056','+33 more']},
+  {id:'C',label:'Group C',level:'Low (<12 L/day)',color:'p-C',border:'#d4923a',count:26,avgYield:9.4,week:1705,members:['WF-088','+25 more']},
+  {id:'D',label:'Group D',level:'Dry / Pregnant',color:'p-D',border:'#aaa',count:42,avgYield:null,week:null,members:['WF-002','WF-033','WF-044','WF-071','WF-099','+37 more']},
+  {id:'Bulling',label:'Bulling Heifers',level:'Ready for first service (~15–24 mo)',color:'p-Bulling',border:'#d4a826',count:8,avgYield:null,week:null,members:['WF-125','+7 more']},
+  {id:'Heifer',label:'Heifers',level:'Growing (6–15 months)',color:'p-Heifer',border:'#1a8a5c',count:12,avgYield:null,week:null,members:['WF-112','+11 more']},
+  {id:'Calf',label:'Calves',level:'Under 6 months',color:'p-Calf',border:'#b0459a',count:6,avgYield:null,week:null,members:['WF-131','WF-132','+4 more']},
+];
+
+const BREEDING_DATA = [
+  {id:'WF-044',name:'Baraka',breed:'Ayrshire',ins:'Feb 3',due:'Jun 5',pct:99,col:'var(--coral)',over:false},
+  {id:'WF-071',name:'Neema',breed:'Friesian',ins:'Feb 10',due:'Jun 7',pct:96,col:'var(--amber)',over:false},
+  {id:'WF-033',name:'Mwangi',breed:'Friesian',ins:'Jan 26',due:'Jun 2',pct:100,col:'var(--coral)',over:true},
+  {id:'WF-002',name:'Zawadi',breed:'Friesian',ins:'Mar 2',due:'Aug 6',pct:38,col:'var(--blue)',over:false},
+  {id:'WF-018',name:'Safi',breed:'Friesian',ins:'Apr 1',due:'Sep 4',pct:21,col:'var(--blue)',over:false},
+];
+
+/* ══════════ LOGIN ══════════ */
+
+function doLogin(){
+  const email = document.getElementById('lu').value.trim().toLowerCase();
+  const p = document.getElementById('lp').value;
+  const err = document.getElementById('login-error');
+  err.style.display='none';
+  if(!email || !p){ err.textContent='Please enter your email and password.'; err.style.display='block'; return; }
+
+  if(window._fbReady){
+    const btn = document.querySelector('.login-btn');
+    if(btn){btn.textContent='Signing in…';btn.disabled=true;}
+    window._fbFns.signInWithEmailAndPassword(window._fbAuth, email, p)
+      .then(()=>{ /* onAuthStateChanged in module handles rest */ })
+      .catch(()=>{
+        // Fallback: try local username/password
+        const u = email.split('@')[0];
+        if(USERS[u] && USERS[u].pass===p){ _completeLoginLocal(u); }
+        else { err.textContent='Incorrect email or password.'; err.style.display='block'; document.getElementById('lp').value=''; }
+        if(btn){btn.textContent='Sign In';btn.disabled=false;}
+      });
+  } else {
+    const u = email.split('@')[0];
+    if(USERS[u] && USERS[u].pass===p){ _completeLoginLocal(u); }
+    else { err.textContent='Incorrect email or password.'; err.style.display='block'; document.getElementById('lp').value=''; }
+  }
+}
+
+function _completeLoginByEmail(email){
+  if(window._appLoggedIn) return; // prevent double-fire
+  const btn = document.querySelector('.login-btn');
+  if(btn){btn.textContent='Sign In';btn.disabled=false;}
+  const roleData = EMAIL_ROLES[email.toLowerCase()];
+  if(!roleData){
+    document.getElementById('login-error').textContent='Your account is not authorised for this system.';
+    document.getElementById('login-error').style.display='block';
+    if(window._fbReady){ window._fbFns.signOut(window._fbAuth); }
+    return;
+  }
+  // Build a clean display name from email (e.g. "owinyomichael" → "Owinyomichael")
+  const rawName = email.split('@')[0].replace(/[._]/g,' ');
+  const displayName = rawName.charAt(0).toUpperCase() + rawName.slice(1);
+  const initials = rawName.split(' ').map(w=>w[0]).join('').toUpperCase().slice(0,2);
+  currentUser = {
+    name: displayName,
+    email: email,
+    role: roleData.role,
+    initials: roleData.initials || initials,
+    color: roleData.color,
+    pages: roleData.pages,
+    key: email
+  };
+  _finaliseLogin();
+}
+
+function _completeLoginLocal(userKey){
+  if(window._appLoggedIn) return;
+  const btn = document.querySelector('.login-btn');
+  if(btn){btn.textContent='Sign In';btn.disabled=false;}
+  currentUser = {...USERS[userKey], key:userKey};
+  _finaliseLogin();
+}
+
+function _finaliseLogin(){
+  window._appLoggedIn = true;
+  document.getElementById('login-screen').classList.add('hidden');
+  document.getElementById('sb-name').textContent = currentUser.name;
+  document.getElementById('sb-role').textContent = currentUser.role;
+  const av = document.getElementById('sb-av');
+  av.textContent = currentUser.initials;
+  av.style.background = currentUser.color;
+  document.getElementById('login-error').style.display='none';
+  document.getElementById('lp').value='';
+  applyRoleAccess();
+  if(window._fbReady) loadFirestoreData().then(()=>{ initApp(); showPage(currentUser.pages[0]); });
+  else { initApp(); showPage(currentUser.pages[0]); }
+}
+
+function doLogout(){
+  window._appLoggedIn = false;
+  if(window._fbReady && window._fbAuth.currentUser){
+    window._fbFns.signOut(window._fbAuth).catch(()=>{});
+  }
+  currentUser = null;
+  document.getElementById('login-screen').classList.remove('hidden');
+  document.getElementById('lu').value='';
+  document.getElementById('lp').value='';
+  document.getElementById('login-error').style.display='none';
+}
+
+document.getElementById('lp').addEventListener('keydown',e=>{if(e.key==='Enter')doLogin();});
+document.getElementById('lu').addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('lp').focus();});
+
+/* ══════════ FIRESTORE DATA ══════════ */
+
+async function loadFirestoreData(){
+  if(!window._fbReady) return;
+  const { collection, getDocs } = window._fbFns;
+  const db = window._fbDb;
+  try {
+    // Load cattle
+    const cattleSnap = await getDocs(collection(db,'cattle'));
+    if(!cattleSnap.empty){
+      CATTLE.length = 0;
+      cattleSnap.forEach(d => CATTLE.push({...d.data(), _docId:d.id}));
+    } else {
+      await seedCattleToFirestore();
+    }
+    // Rebuild cowYields
+    CATTLE.filter(c=>c.status==='lactating').forEach(c=>{
+      if(!cowYields[c.id]) cowYields[c.id]={am:+(c.yield*0.55).toFixed(1),pm:+(c.yield*0.45).toFixed(1),total:c.yield};
+    });
+
+    // Load distLog (no orderBy to avoid index issues — sort in JS)
+    const distSnap = await getDocs(collection(db,'distLogs'));
+    if(!distSnap.empty){
+      distLog.length = 0;
+      distSnap.forEach(d => distLog.push({...d.data(), _docId:d.id}));
+      distLog.sort((a,b)=>(b._ts?.seconds||0)-(a._ts?.seconds||0));
+    }
+
+    // Load bioSalesLog
+    const bioSnap = await getDocs(collection(db,'bioSales'));
+    if(!bioSnap.empty){
+      bioSalesLog.length = 0;
+      bioSnap.forEach(d => bioSalesLog.push({...d.data(), _docId:d.id}));
+      bioSalesLog.sort((a,b)=>(b._ts?.seconds||0)-(a._ts?.seconds||0));
+      if(bioSalesLog.length && bioSalesLog[0].chillerAfter != null){
+        chillerBalance = bioSalesLog[0].chillerAfter;
+      }
+    }
+
+    showToast('✓ Farm data loaded');
+  } catch(e){
+    console.warn('Firestore load error:', e);
+    // App still works with seed data
+  }
+}
+
+async function seedCattleToFirestore(){
+  if(!window._fbReady) return;
+  const { collection, addDoc, serverTimestamp } = window._fbFns;
+  const db = window._fbDb;
+  for(const c of CATTLE){
+    try {
+      const docRef = await addDoc(collection(db,'cattle'), {...c, _ts: serverTimestamp()});
+      c._docId = docRef.id;
+    } catch(e){ console.warn('Seed error',e); }
+  }
+}
+
+async function fbSaveCow(cow){
+  if(!window._fbReady) return;
+  const { collection, addDoc, doc, setDoc, serverTimestamp } = window._fbFns;
+  const db = window._fbDb;
+  try {
+    if(cow._docId){
+      await setDoc(window._fbFns.doc(db,'cattle',cow._docId), {...cow, _ts:serverTimestamp()});
+    } else {
+      const ref = await addDoc(collection(db,'cattle'), {...cow, _ts:serverTimestamp()});
+      cow._docId = ref.id;
+    }
+    showSyncBadge('Saved to cloud');
+  } catch(e){ console.warn('fbSaveCow error',e); }
+}
+
+async function fbUpdateCow(cow){
+  if(!window._fbReady||!cow._docId) return fbSaveCow(cow);
+  const { doc, setDoc, serverTimestamp } = window._fbFns;
+  try {
+    await setDoc(doc(window._fbDb,'cattle',cow._docId), {...cow, _ts:serverTimestamp()});
+  } catch(e){ console.warn('fbUpdateCow error',e); }
+}
+
+async function fbAddDistLog(entry){
+  if(!window._fbReady) return;
+  const { collection, addDoc, serverTimestamp } = window._fbFns;
+  try {
+    const ref = await addDoc(collection(window._fbDb,'distLogs'), {...entry, _ts:serverTimestamp()});
+    entry._docId = ref.id;
+    showSyncBadge();
+  } catch(e){ console.warn('fbAddDistLog error',e); }
+}
+
+async function fbAddBioSale(entry){
+  if(!window._fbReady) return;
+  const { collection, addDoc, serverTimestamp } = window._fbFns;
+  try {
+    const ref = await addDoc(collection(window._fbDb,'bioSales'), {...entry, _ts:serverTimestamp()});
+    entry._docId = ref.id;
+  } catch(e){ console.warn('fbAddBioSale error',e); }
+}
+
+async function fbAddHealthRecord(record){
+  if(!window._fbReady) return;
+  const { collection, addDoc, serverTimestamp } = window._fbFns;
+  try {
+    await addDoc(collection(window._fbDb,'healthRecords'), {...record, _ts:serverTimestamp()});
+  } catch(e){ console.warn('fbAddHealthRecord error',e); }
+}
+
+async function fbAddBreedingRecord(record){
+  if(!window._fbReady) return;
+  const { collection, addDoc, serverTimestamp } = window._fbFns;
+  try {
+    await addDoc(collection(window._fbDb,'breedingRecords'), {...record, _ts:serverTimestamp()});
+  } catch(e){ console.warn('fbAddBreedingRecord error',e); }
+}
+
+async function fbAddFeedLog(record){
+  if(!window._fbReady) return;
+  const { collection, addDoc, serverTimestamp } = window._fbFns;
+  try {
+    await addDoc(collection(window._fbDb,'feedLogs'), {...record, _ts:serverTimestamp()});
+  } catch(e){ console.warn('fbAddFeedLog error',e); }
+}
+
+async function fbAddTransaction(record){
+  if(!window._fbReady) return;
+  const { collection, addDoc, serverTimestamp } = window._fbFns;
+  try {
+    await addDoc(collection(window._fbDb,'transactions'), {...record, _ts:serverTimestamp()});
+  } catch(e){ console.warn('fbAddTransaction error',e); }
+}
+
+async function fbSaveMilkYields(){
+  if(!window._fbReady) return;
+  const { doc, setDoc, serverTimestamp } = window._fbFns;
+  try {
+    await setDoc(doc(window._fbDb,'appState','cowYields'), {yields:cowYields, updatedAt:serverTimestamp()});
+    // Also update each lactating cow's yield in cattle collection
+    const lactating = CATTLE.filter(c=>c.status==='lactating');
+    for(const c of lactating){
+      if(cowYields[c.id]) await fbUpdateCow({...c, yield:cowYields[c.id].total});
+    }
+    showSyncBadge();
+  } catch(e){ console.warn('fbSaveMilkYields error',e); }
+}
+
+function showSyncBadge(msg='Synced'){
+  const badge=document.getElementById('sync-badge');
+  const label=document.getElementById('sync-label');
+  if(!badge) return;
+  label.textContent=msg;
+  badge.style.opacity='1';
+  clearTimeout(window._syncTimer);
+  window._syncTimer=setTimeout(()=>{ badge.style.opacity='0'; },3000);
+}
+
+function applyRoleAccess(){
+  const allowed=currentUser.pages;
+  // Show/hide nav items
+  Object.keys(NAV_MAP).forEach(pg=>{
+    const ni=document.getElementById(NAV_MAP[pg]);
+    if(ni) ni.style.display=allowed.includes(pg)?'':'none';
+  });
+  // Show/hide section headers
+  Object.keys(SECTION_PAGES).forEach(secId=>{
+    const pgs=SECTION_PAGES[secId];
+    const anyVisible=pgs.some(p=>allowed.includes(p));
+    const el=document.getElementById(secId);
+    if(el) el.style.display=anyVisible?'':'none';
+  });
+  // Show/hide export button — admins and vet role can export
+  const canExport = currentUser.role === 'Administrator' || currentUser.pages.includes('reports');
+  document.querySelector('.export-btn').style.display = canExport ? 'flex' : 'none';
+}
+
+/* ══════════ INIT ══════════ */
+function initApp(){
+  renderCattle();
+  renderGroups();
+  renderBreeding();
+  renderCowYields();
+  renderTopProducers();
+  buildMilkModal();
+  renderMilkingSheet();
+  drawMilkBars();
+  initDistDisplay();
+  document.querySelectorAll('input[type=date]').forEach(i=>{if(!i.value)i.value=new Date().toISOString().slice(0,10);});
+}
+
+const PAGES_META={
+  overview:{title:'Farm Overview',sub:'Ngata, Nakuru County · June 2026'},
+  cattle:{title:'Cattle Management',sub:'142 animals registered'},
+  lineage:{title:'Lineage & Traits',sub:'Family trees, parent records & inherited traits'},
+  groups:{title:'Milking Groups',sub:'Cattle grouped by production level'},
+  breeding:{title:'Breeding & Reproduction',sub:'23 pregnant · 8 due this month'},
+  health:{title:'Herd Health',sub:'3 active cases · 2 urgent'},
+  milk:{title:'Milk Records',sub:'Per-cow yield entry · Jun 4, 2026'},
+  feeding:{title:'Feeding Management',sub:'Daily rations & stock levels'},
+  finance:{title:'Finance',sub:'June 2026 · KSh 273,400 net profit'},
+  reports:{title:'Reports & Export',sub:'Generate and download farm reports'},
+};
+
+function showPage(id){
+  if(currentUser&&!currentUser.pages.includes(id)){showToast('Access restricted for your role');return;}
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+  document.getElementById('page-'+id).classList.add('active');
+  const ni=document.getElementById(NAV_MAP[id]);
+  if(ni) ni.classList.add('active');
+  document.getElementById('page-title').textContent=PAGES_META[id].title;
+  document.getElementById('page-sub').textContent=PAGES_META[id].sub;
+  closeSidebar();
+  document.querySelector('.content').scrollTop=0;
+}
+
+function openSidebar(){
+  document.getElementById('sidebar').classList.add('open');
+  document.getElementById('sidebar-overlay').classList.add('open');
+}
+function closeSidebar(){
+  document.getElementById('sidebar').classList.remove('open');
+  document.getElementById('sidebar-overlay').classList.remove('open');
+}
+window.addEventListener('resize',()=>{ if(window.innerWidth>900) closeSidebar(); });
+
+/* ══════════ CATTLE ══════════ */
+function renderCattle(data){
+  const d=data||CATTLE;
+  document.getElementById('cattle-body').innerHTML=d.map(c=>{
+    const statusCls=['calf','heifer','bulling'].includes(c.status)?c.status:c.status;
+    const grpLabel=['Calf','Heifer','Bulling'].includes(c.group)?c.group:'Grp '+c.group;
+    const grpCls=['Calf','Heifer','Bulling'].includes(c.group)?c.group:c.group;
+    // Auto-update age from DOB if available
+    const dispAge=c.dob?calcAge(c.dob):(c.age||'–');
+    return `<tr onclick="viewLineage('${c.id}')">
+      <td class="cow-id">${c.id}</td><td>${c.name}</td><td>${c.breed}</td><td>${dispAge}</td>
+      <td><span class="pill p-${grpCls}">${grpLabel}</span></td>
+      <td><span class="pill p-${statusCls}">${cap(c.status)}</span></td>
+      <td>${c.yield>0?c.yield+' L':'–'}</td><td>${c.weight} kg</td>
+      <td style="font-size:11px;color:var(--muted)">${c.sire_name||c.sire}</td>
+      <td style="font-size:11px;color:var(--muted)">${c.dam_name||c.dam}</td>
+    </tr>`;
+  }).join('');
+}
+
+function filterTbl(tbodyId,q){
+  document.querySelectorAll('#'+tbodyId+' tr').forEach(tr=>{
+    tr.style.display=tr.textContent.toLowerCase().includes(q.toLowerCase())?'':'none';
+  });
+}
+function filterPill(btn,tbodyId,s){
+  document.querySelectorAll('.fbtn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  // also clear search box
+  const si=btn.closest('.search-row')?.querySelector('.si');
+  if(si) si.value='';
+  document.querySelectorAll('#'+tbodyId+' tr').forEach(tr=>{
+    tr.style.display=(!s||tr.textContent.toLowerCase().includes(s))?'':'none';
+  });
+}
+
+/* ══════════ AGE CALC ══════════ */
+function calcAge(dob){
+  if(!dob) return '–';
+  const d=new Date(dob), n=new Date();
+  if(isNaN(d)) return dob; // already formatted string
+  let y=n.getFullYear()-d.getFullYear();
+  let m=n.getMonth()-d.getMonth();
+  if(m<0){y--;m+=12;}
+  const days=Math.floor((n-d)/86400000);
+  if(days<0) return '–';
+  if(days<30) return days+'d';
+  if(y<1) return m+'m';
+  if(m===0) return y+'y';
+  return y+'y '+m+'m';
+}
+
+function updateGroupOptions(){
+  const type=document.getElementById('nc-type').value;
+  const grpSel=document.getElementById('nc-group');
+  const statusSel=document.getElementById('nc-status');
+  if(type==='calf'){
+    grpSel.value='Calf';
+    statusSel.innerHTML='<option value="calf">Calf</option>';
+  } else if(type==='heifer'){
+    grpSel.value='Heifer';
+    statusSel.innerHTML='<option value="heifer">Heifer</option><option value="sick">Sick</option>';
+  } else if(type==='bulling'){
+    grpSel.value='Bulling';
+    statusSel.innerHTML='<option value="bulling">Bulling</option><option value="sick">Sick</option>';
+  } else {
+    grpSel.value='A';
+    statusSel.innerHTML='<option>Lactating</option><option>Pregnant</option><option>Dry</option><option>Sick</option>';
+  }
+}
+
+// Live DOB → age preview
+document.addEventListener('DOMContentLoaded',()=>{
+  const dobEl=document.getElementById('nc-dob');
+  if(dobEl) dobEl.addEventListener('change',()=>{
+    const preview=document.getElementById('nc-age-preview');
+    if(preview) preview.textContent=dobEl.value?'Age: '+calcAge(dobEl.value):'';
+  });
+});
+
+function addCow(){
+  const id=document.getElementById('nc-id').value.trim();
+  const name=document.getElementById('nc-name').value.trim();
+  if(!id||!name){showToast('Please fill ID and Name');return;}
+  // Check duplicate ID
+  if(CATTLE.find(c=>c.id===id)){showToast('⚠ ID '+id+' already exists');return;}
+  const dob=document.getElementById('nc-dob').value;
+  const age=dob?calcAge(dob):'–';
+  const newCow={id,name,breed:document.getElementById('nc-breed').value,
+    dob,age,
+    group:document.getElementById('nc-group').value,
+    status:document.getElementById('nc-status').value.toLowerCase(),
+    yield:0,weight:+document.getElementById('nc-weight').value||0,
+    entry:new Date().toLocaleDateString('en-GB',{month:'short',year:'numeric'}),
+    sire:document.getElementById('nc-sire').value||'Unknown',dam:document.getElementById('nc-dam').value||'Unknown',
+    sire_name:document.getElementById('nc-sire').value||'Unknown',dam_name:document.getElementById('nc-dam').value||'Unknown',
+    pgSire:'Unknown',pgDam:'Unknown',traits:[],notes:''};
+  CATTLE.unshift(newCow);
+  fbSaveCow(newCow);
+  // Clear form
+  ['nc-id','nc-name','nc-dob','nc-weight','nc-sire','nc-dam'].forEach(f=>{const el=document.getElementById(f);if(el)el.value='';});
+  document.getElementById('nc-age-preview').textContent='';
+  renderCattle();
+  closeModal('modal-add-cow');
+  showToast(id+' — '+name+' added ✓');
+}
+
+/* ══════════ LINEAGE TREE ══════════ */
+function viewLineage(id){
+  const cow=CATTLE.find(c=>c.id===id);
+  if(!cow) return;
+  if(currentUser&&currentUser.pages.includes('lineage')) showPage('lineage');
+  renderLineageTree(cow);
+}
+
+function searchLineage(q){
+  if(!q){document.getElementById('lineage-panel').innerHTML='<div style="font-size:12px;color:var(--muted);text-align:center;padding:20px">Search for a cow above to view its family tree.</div>';return;}
+  const cow=CATTLE.find(c=>c.id.toLowerCase().includes(q.toLowerCase())||c.name.toLowerCase().includes(q.toLowerCase()));
+  if(cow) renderLineageTree(cow);
+  else document.getElementById('lineage-panel').innerHTML='<div style="font-size:12px;color:var(--muted);text-align:center;padding:20px">No cow found matching "'+q+'"</div>';
+}
+
+function renderLineageTree(cow){
+  // Find dam
+  const dam=CATTLE.find(c=>c.id===cow.dam||c.name===cow.dam_name);
+  // Paternal grandparents
+  const pgs=cow.pgSire||'Unknown';
+  const pgd=cow.pgDam||'Unknown';
+  // Offspring
+  const offspring=CATTLE.filter(c=>c.dam===cow.id||c.dam_name===cow.name||c.sire===cow.id);
+
+  const nodeHTML=(label,id,name,breed,role,cls,traits=[])=>`
+    <div class="tree-node ${cls}" onclick="${id&&id!=='Unknown'?`viewLineage('${id}')`:''}" title="${id}">
+      ${id&&id!=='Unknown'?`<div class="tn-id">${id}</div>`:''}
+      <div class="tn-name">${name||'Unknown'}</div>
+      <div class="tn-breed">${breed||'–'}</div>
+      <div class="tn-role">${role}</div>
+      ${traits.length?`<div class="trait-tags">${traits.slice(0,2).map(t=>`<span class="trait-tag">${t}</span>`).join('')}</div>`:''}
+    </div>`;
+
+  const html=`
+    <div class="card-head" style="margin-bottom:16px">Family Tree — ${cow.id} ${cow.name}</div>
+    <div class="tree-container">
+      <!-- Grandparent row -->
+      <div style="display:flex;gap:20px;justify-content:flex-start;align-items:flex-end;padding-bottom:0;margin-left:0">
+        <div style="flex:1;display:flex;gap:10px;justify-content:center">
+          ${nodeHTML('PGS',null,pgs,'–','Paternal Grandsire','unknown')}
+          ${nodeHTML('PGD',null,pgd,'–','Paternal Granddam','unknown')}
+        </div>
+        <div style="flex:1;display:flex;gap:10px;justify-content:center">
+          ${dam?nodeHTML('MGS',null,dam.pgSire||'Unknown','–','Maternal Grandsire','unknown'):''}
+          ${dam?nodeHTML('MGD',null,dam.pgDam||'Unknown','–','Maternal Granddam','unknown'):''}
+        </div>
+      </div>
+      <!-- Connector lines -->
+      <div style="display:flex;gap:20px;justify-content:flex-start;padding:0">
+        <div style="flex:1;display:flex;justify-content:center"><div style="width:2px;height:18px;background:var(--border);margin:0 auto"></div></div>
+        <div style="flex:1;display:flex;justify-content:center"><div style="width:2px;height:18px;background:var(--border);margin:0 auto"></div></div>
+      </div>
+      <!-- Parent row -->
+      <div style="display:flex;gap:20px;justify-content:center;align-items:flex-end;margin-bottom:0">
+        <div style="flex:1;display:flex;justify-content:center">
+          ${nodeHTML('Sire',null,cow.sire_name||cow.sire,cow.sire_breed||'–','Sire (Father)','sire')}
+        </div>
+        <div style="flex:1;display:flex;justify-content:center">
+          ${dam?nodeHTML('Dam',dam.id,dam.name,dam.breed,'Dam (Mother)','dam',dam.traits):nodeHTML('Dam',null,cow.dam_name||cow.dam,'–','Dam (Mother)','dam')}
+        </div>
+      </div>
+      <!-- Down arrow to subject -->
+      <div style="display:flex;justify-content:center;padding:0"><div style="width:2px;height:20px;background:var(--green-mid)"></div></div>
+      <!-- Subject -->
+      <div style="display:flex;justify-content:center;margin-bottom:6px">
+        ${nodeHTML('Subject',cow.id,cow.name,cow.breed,'🐄 This Animal','subject',cow.traits)}
+      </div>
+      ${offspring.length?`
+      <!-- Down to offspring -->
+      <div style="display:flex;justify-content:center;padding:0"><div style="width:2px;height:18px;background:var(--border)"></div></div>
+      <div style="font-size:10px;text-align:center;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin-bottom:8px">Offspring (${offspring.length})</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">
+        ${offspring.map(o=>`<div onclick="renderLineageTree(CATTLE.find(c=>c.id==='${o.id}'))" style="cursor:pointer">${nodeHTML('',o.id,o.name,o.breed,o.age,'')}</div>`).join('')}
+      </div>`:'<div style="font-size:11px;color:var(--muted);text-align:center;margin-top:8px">No recorded offspring</div>'}
+    </div>`;
+
+  document.getElementById('lineage-panel').innerHTML=html;
+
+  // Traits panel
+  document.getElementById('trait-card').innerHTML=`
+    <div class="card-head">Traits — ${cow.id} ${cow.name}</div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px">
+      ${cow.traits.map(t=>`<span style="background:var(--green-light);color:var(--green);font-size:11px;padding:4px 10px;border-radius:10px">${t}</span>`).join('')||'<span style="color:var(--muted);font-size:12px">No traits recorded</span>'}
+    </div>
+    ${[
+      ['Breed',cow.breed],
+      ['DOB',cow.dob?fmtDate(cow.dob):'–'],
+      ['Age',cow.dob?calcAge(cow.dob):(cow.age||'–')],
+      ['Status',cap(cow.status)],
+      ['Group',(['Calf','Heifer','Bulling'].includes(cow.group)?cow.group:'Group '+cow.group)],
+      ['Weight',cow.weight?cow.weight+' kg':'–'],
+      ['Last Yield',cow.yield>0?cow.yield+' L':'–'],
+      ['Notes',cow.notes||'–']
+    ].map(([k,v])=>`<div class="profile-stat"><span>${k}</span><span>${v}</span></div>`).join('')}`;
+
+  // Offspring panel
+  document.getElementById('offspring-card').innerHTML=`
+    <div class="card-head">Offspring (${offspring.length})</div>
+    ${offspring.length?offspring.map(o=>`
+      <div class="ev-row" onclick="renderLineageTree(CATTLE.find(c=>c.id==='${o.id}'))" style="cursor:pointer">
+        <span class="ev-dot" style="background:var(--green-mid)"></span>
+        <span class="ev-name"><b>${o.id}</b> — ${o.name} (${o.breed})</span>
+        <span class="ev-date">${o.age}</span>
+      </div>`).join(''):'<div style="font-size:12px;color:var(--muted)">No offspring recorded in this system.</div>'}`;
+}
+
+/* ══════════ GROUPS ══════════ */
+function renderGroups(){
+  document.getElementById('group-grid').innerHTML=GROUPS.map(g=>`
+    <div class="grp-card" style="border-top:3px solid ${g.border}">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+        <div><span class="pill ${g.color}">${g.label}</span> <span style="font-size:11px;color:var(--muted);margin-left:4px">${g.level}</span></div>
+        <span style="font-size:13px;font-weight:600">${g.count} animals</span>
+      </div>
+      <div style="display:flex;gap:16px;margin-bottom:10px">
+        ${g.id==='Calf'?`
+          <div><div style="font-size:10px;color:var(--muted)">Milk/CMR</div><div style="font-size:18px;font-weight:600">4 L/day</div></div>
+          <div><div style="font-size:10px;color:var(--muted)">Starter</div><div style="font-size:18px;font-weight:600">0.5 kg/day</div></div>
+        `:g.id==='Heifer'||g.id==='Bulling'?`
+          <div><div style="font-size:10px;color:var(--muted)">Meal/day</div><div style="font-size:18px;font-weight:600">${g.id==='Bulling'?'4':'2'} kg</div></div>
+          <div><div style="font-size:10px;color:var(--muted)">Hay/day</div><div style="font-size:18px;font-weight:600">${g.id==='Bulling'?'4':'3'} kg</div></div>
+        `:`
+          <div><div style="font-size:10px;color:var(--muted)">Avg yield</div><div style="font-size:18px;font-weight:600">${g.avgYield?g.avgYield+' L':'–'}</div></div>
+          <div><div style="font-size:10px;color:var(--muted)">This week</div><div style="font-size:18px;font-weight:600">${g.week?g.week.toLocaleString()+' L':'–'}</div></div>
+        `}
+      </div>
+      <div class="grp-members">${g.members.map(m=>`<span class="mem-tag">${m}</span>`).join('')}</div>
+    </div>`).join('');
+}
+
+/* ══════════ BREEDING ══════════ */
+function renderBreeding(){
+  document.getElementById('breed-cards').innerHTML=BREEDING_DATA.map(b=>`
+    <div class="bcard" style="${b.over?'border-color:var(--coral-light);background:var(--coral-light)':''}">
+      <div style="font-weight:600;font-size:13px;color:${b.over?'var(--coral)':'var(--green)'}">${b.id} — ${b.name}</div>
+      <div style="font-size:11px;color:var(--muted);margin-top:2px">${b.breed} · Inseminated ${b.ins}</div>
+      <div style="margin-top:10px">
+        <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--muted);margin-bottom:4px">
+          <span>${b.over?'Status':'Progress'}</span>
+          <span style="font-weight:600;color:${b.col}">${b.over?'⚠ Overdue':'Due '+b.due}</span>
+        </div>
+        <div class="prog-bar"><div class="prog-fill" style="width:${b.pct}%;background:${b.col}"></div></div>
+      </div>
+    </div>`).join('')+`
+    <div class="bcard" style="border-style:dashed;display:flex;align-items:center;justify-content:center;color:var(--muted)" onclick="openModal('modal-add-breeding')">
+      <div style="text-align:center;font-size:12px"><div style="font-size:22px;margin-bottom:4px">+</div>Add record</div>
+    </div>`;
+}
+
+/* ══════════ MILK PER COW ══════════ */
+function renderCowYields(){
+  const lactating=CATTLE.filter(c=>c.status==='lactating').sort((a,b)=>b.yield-a.yield);
+  document.getElementById('cow-yield-grid').innerHTML=lactating.slice(0,12).map(c=>{
+    const trend=c.yield>20?'↑ High':c.yield>12?'→ Avg':'↓ Low';
+    const col=c.yield>20?'var(--green)':c.yield>12?'var(--amber)':'var(--coral)';
+    return `<div class="milk-cow-card" onclick="highlightCow('${c.id}')">
+      <div class="mcc-id">${c.id}</div>
+      <div class="mcc-name">${c.name}</div>
+      <div class="mcc-yield">${c.yield} L</div>
+      <div class="mcc-trend" style="color:${col}">${trend}</div>
+      <div style="font-size:9px;color:var(--muted);margin-top:2px">AM: ${cowYields[c.id]?.am||0} · PM: ${cowYields[c.id]?.pm||0}</div>
+    </div>`;
+  }).join('')+
+  (lactating.length>12?`<div class="milk-cow-card" style="align-items:center;justify-content:center;display:flex;border-style:dashed;color:var(--muted);font-size:12px">+${lactating.length-12} more</div>`:'');
+}
+
+function highlightCow(id){
+  document.querySelectorAll('.milk-cow-card').forEach(c=>c.classList.remove('sel'));
+  const cards=document.querySelectorAll('.milk-cow-card');
+  cards.forEach(c=>{if(c.querySelector('.mcc-id')?.textContent===id)c.classList.add('sel');});
+}
+
+function renderTopProducers(){
+  const top=CATTLE.filter(c=>c.yield>0).sort((a,b)=>b.yield-a.yield).slice(0,6);
+  document.getElementById('top-producers').innerHTML=top.map(c=>`
+    <div class="ev-row">
+      <span class="ev-dot" style="background:${c.yield>20?'var(--green-mid)':c.yield>12?'var(--amber)':'var(--coral)'}"></span>
+      <span class="ev-name"><b>${c.id}</b> — ${c.name}</span>
+      <span style="font-size:11px;color:var(--muted)">Grp ${c.group}</span>
+      <span class="ev-date" style="color:${c.yield>20?'var(--green)':'var(--amber)'};font-weight:600">${c.yield} L</span>
+    </div>`).join('');
+}
+
+function buildMilkModal(){
+  const lactating=CATTLE.filter(c=>c.status==='lactating');
+  document.getElementById('per-cow-inputs').innerHTML=lactating.map(c=>`
+    <div>
+      <label class="form-label" style="margin-bottom:3px">${c.id} — ${c.name}</label>
+      <input class="form-input" type="number" step="0.1" id="my-${c.id}" placeholder="${c.yield}" style="padding:7px 9px;font-size:12px">
+    </div>`).join('');
+}
+
+function saveMilkSession(){
+  const lactating=CATTLE.filter(c=>c.status==='lactating');
+  const session=document.getElementById('me-session').value;
+  let updated=0;
+  lactating.forEach(c=>{
+    const val=parseFloat(document.getElementById('my-'+c.id)?.value);
+    if(!isNaN(val)&&val>0){
+      if(!cowYields[c.id])cowYields[c.id]={am:0,pm:0,total:0};
+      if(session.includes('AM'))cowYields[c.id].am=val;
+      else cowYields[c.id].pm=val;
+      cowYields[c.id].total=+(cowYields[c.id].am+cowYields[c.id].pm).toFixed(1);
+      c.yield=cowYields[c.id].total;
+      updated++;
+    }
+  });
+  // Update today's row totals in the daily log table
+  const todayAM=Object.values(cowYields).reduce((s,y)=>s+y.am,0).toFixed(1);
+  const todayPM=Object.values(cowYields).reduce((s,y)=>s+y.pm,0).toFixed(1);
+  const todayTotal=(+todayAM + +todayPM).toFixed(1);
+  const firstRow=document.querySelector('#milk-body tr:first-child');
+  if(firstRow){
+    const cells=firstRow.querySelectorAll('td');
+    if(cells.length>=7){
+      cells[4].textContent=todayAM;
+      cells[5].textContent=todayPM;
+      cells[6].textContent=todayTotal;
+    }
+  }
+  renderCowYields();
+  renderTopProducers();
+  closeModal('modal-milk-entry');
+  showToast(updated+' cow yields recorded ✓');
+  fbSaveMilkYields();
+}
+
+/* ══════════ DAILY MILKING SHEET (pen all cows, save once) ══════════ */
+function renderMilkingSheet(){
+  const lactating=CATTLE.filter(c=>c.status==='lactating');
+  const grpLabel=g=>['Calf','Heifer','Bulling'].includes(g)?g:'Grp '+g;
+  document.getElementById('milksheet-body').innerHTML=lactating.map(c=>{
+    const y=cowYields[c.id]||{am:0,pm:0,total:0};
+    return `<tr>
+      <td class="cow-id">${c.id}</td><td>${c.name}</td><td><span class="pill p-${c.group}">${grpLabel(c.group)}</span></td>
+      <td><input class="finput" style="width:70px" type="number" step="0.1" min="0" id="msa-${c.id}" value="${y.am||''}" placeholder="0" oninput="recalcMilkSheetRow('${c.id}')"></td>
+      <td><input class="finput" style="width:70px" type="number" step="0.1" min="0" id="msp-${c.id}" value="${y.pm||''}" placeholder="0" oninput="recalcMilkSheetRow('${c.id}')"></td>
+      <td style="font-weight:600" id="mst-${c.id}">${(y.total||0)} L</td>
+    </tr>`;
+  }).join('');
+  const dateEl=document.getElementById('ms-date');
+  if(dateEl && !dateEl.value) dateEl.value=new Date().toISOString().slice(0,10);
+  recalcMilkSheetTotal();
+}
+
+function recalcMilkSheetRow(id){
+  const am=parseFloat(document.getElementById('msa-'+id).value)||0;
+  const pm=parseFloat(document.getElementById('msp-'+id).value)||0;
+  document.getElementById('mst-'+id).textContent=(am+pm).toFixed(1)+' L';
+  recalcMilkSheetTotal();
+}
+
+function recalcMilkSheetTotal(){
+  const lactating=CATTLE.filter(c=>c.status==='lactating');
+  let total=0,count=0;
+  lactating.forEach(c=>{
+    const am=parseFloat(document.getElementById('msa-'+c.id)?.value)||0;
+    const pm=parseFloat(document.getElementById('msp-'+c.id)?.value)||0;
+    if(am>0||pm>0)count++;
+    total+=am+pm;
+  });
+  document.getElementById('ms-sheet-total').textContent=total.toFixed(1)+' L';
+  document.getElementById('ms-sheet-count').textContent=count;
+}
+
+function saveMilkingSheet(){
+  const lactating=CATTLE.filter(c=>c.status==='lactating');
+  let updated=0;
+  lactating.forEach(c=>{
+    const am=parseFloat(document.getElementById('msa-'+c.id)?.value)||0;
+    const pm=parseFloat(document.getElementById('msp-'+c.id)?.value)||0;
+    if(am>0||pm>0){
+      cowYields[c.id]={am,pm,total:+(am+pm).toFixed(1)};
+      c.yield=cowYields[c.id].total;
+      updated++;
+    }
+  });
+  if(updated===0){showToast('Enter at least one yield before saving');return;}
+  const todayAM=Object.values(cowYields).reduce((s,y)=>s+y.am,0).toFixed(1);
+  const todayPM=Object.values(cowYields).reduce((s,y)=>s+y.pm,0).toFixed(1);
+  const todayTotal=(+todayAM + +todayPM).toFixed(1);
+  const firstRow=document.querySelector('#milk-body tr:first-child');
+  if(firstRow){
+    const cells=firstRow.querySelectorAll('td');
+    if(cells.length>=7){
+      cells[4].textContent=todayAM;
+      cells[5].textContent=todayPM;
+      cells[6].textContent=todayTotal;
+    }
+  }
+  renderCowYields();
+  renderTopProducers();
+  renderMilkingSheet();
+  showToast(updated+' cow yields saved for the day ✓');
+  fbSaveMilkYields();
+}
+
+/* ══════════ FEEDING ══════════ */
+function saveFeed(){showToast('Ration schedule updated ✓');}
+function addFeedLog(){
+  const d=document.getElementById('fl-date').value;
+  const logEntry={
+    date:d,
+    grpA:document.getElementById('fl-a').value||'504',
+    grpB:document.getElementById('fl-b').value||'490',
+    grpC:document.getElementById('fl-c').value||'260',
+    grpD:document.getElementById('fl-d').value||'252',
+    bulling:document.getElementById('fl-bulling').value||'–',
+    heifer:document.getElementById('fl-heifer').value||'–',
+    calf:document.getElementById('fl-calf').value||'–',
+    calfMilk:document.getElementById('fl-calfmilk').value||'–',
+    hay:document.getElementById('fl-hay').value||'736',
+    minerals:document.getElementById('fl-min').value||'7.6',
+    loggedBy:currentUser?currentUser.name:'Staff'
+  };
+  const tr=document.createElement('tr');
+  tr.innerHTML=`<td>${d}</td>
+    <td>${logEntry.grpA}</td>
+    <td>${logEntry.grpB}</td>
+    <td>${logEntry.grpC}</td>
+    <td>${logEntry.grpD}</td>
+    <td>${logEntry.bulling}</td>
+    <td>${logEntry.heifer}</td>
+    <td>${logEntry.calf}</td>
+    <td>${logEntry.calfMilk}</td>
+    <td>${logEntry.hay}</td>
+    <td>${logEntry.minerals}</td>
+    <td>${logEntry.loggedBy}</td>`;
+  document.getElementById('feed-body').prepend(tr);
+  fbAddFeedLog(logEntry);
+  closeModal('modal-feed-log');
+  showToast('Feed log saved ✓');
+}
+
+/* ══════════ MILK DISTRIBUTION ══════════ */
+let distLog = [
+  {date:'Jun 4',session:'AM+PM',total:1284,staff:24,director:8,chiller:44,gate:1208,cash:36240,mpesa:24160,price:50,by:'Manager'},
+  {date:'Jun 3',session:'AM+PM',total:1244,staff:24,director:8,chiller:0,gate:1212,cash:36360,mpesa:24240,price:50,by:'Manager'},
+  {date:'Jun 2',session:'AM+PM',total:1310,staff:24,director:8,chiller:80,gate:1198,cash:35940,mpesa:23960,price:50,by:'Manager'},
+];
+
+function getTodayProduction(){
+  // Sum from cowYields or fall back to first milk-body row
+  const fromYields=Object.values(cowYields).reduce((s,y)=>s+(y.total||0),0);
+  if(fromYields>0) return Math.round(fromYields);
+  const firstRow=document.querySelector('#milk-body tr:first-child td:nth-child(7)');
+  return firstRow?parseInt(firstRow.textContent.replace(/,/g,''))||1284:1284;
+}
+
+function openDistributionModal(){
+  const total=getTodayProduction();
+  document.getElementById('md-total-display').textContent=total.toLocaleString()+' L';
+  document.getElementById('md-remaining').textContent=total.toLocaleString()+' L';
+  document.getElementById('md-date').value=new Date().toISOString().slice(0,10);
+  // Pre-fill last used values
+  if(distLog.length){
+    const last=distLog[0];
+    document.getElementById('md-staff').value=last.staff||'';
+    document.getElementById('md-director').value=last.director||'';
+    document.getElementById('md-price').value=last.price||50;
+  }
+  ['md-chiller','md-gate','md-cash','md-mpesa'].forEach(id=>{
+    const el=document.getElementById(id);if(el)el.value='';
+  });
+  updateMdRemaining();
+  openModal('modal-distribution');
+}
+
+function updateMdRemaining(){
+  const total=getTodayProduction();
+  const staff=+document.getElementById('md-staff').value||0;
+  const director=+document.getElementById('md-director').value||0;
+  const chiller=+document.getElementById('md-chiller').value||0;
+  const gateInput=+document.getElementById('md-gate').value||0;
+  const price=+document.getElementById('md-price').value||50;
+  const cash=+document.getElementById('md-cash').value||0;
+  const mpesa=+document.getElementById('md-mpesa').value||0;
+
+  const internal=staff+director;
+  const autoGate=gateInput||Math.max(0,total-internal-chiller);
+  const allocated=internal+chiller+autoGate;
+  const remaining=total-allocated;
+  const revenue=(cash+mpesa)||autoGate*price;
+
+  document.getElementById('md-remaining').textContent=(remaining>=0?remaining:0).toLocaleString()+' L';
+  document.getElementById('mbp-internal').textContent=internal+' L';
+  document.getElementById('mbp-chiller').textContent=chiller+' L';
+  document.getElementById('mbp-gate').textContent=autoGate+' L';
+  document.getElementById('mbp-rev').textContent='KSh '+(revenue).toLocaleString();
+
+  const warn=document.getElementById('md-warning');
+  if(allocated>total+1){warn.style.display='block';}
+  else{warn.style.display='none';}
+}
+
+function saveDistribution(){
+  const total=getTodayProduction();
+  const date=document.getElementById('md-date').value;
+  const session=document.getElementById('md-session').value;
+  const staff=+document.getElementById('md-staff').value||0;
+  const director=+document.getElementById('md-director').value||0;
+  const chiller=+document.getElementById('md-chiller').value||0;
+  const price=+document.getElementById('md-price').value||50;
+  const cash=+document.getElementById('md-cash').value||0;
+  const mpesa=+document.getElementById('md-mpesa').value||0;
+  const gateInput=+document.getElementById('md-gate').value;
+  const gate=gateInput||Math.max(0,total-staff-director-chiller);
+  const revenue=cash+mpesa||gate*price;
+
+  if(!date){showToast('Please select a date');return;}
+
+  const entry={date:fmtDate(date),session,total,staff,director,chiller,gate,cash,mpesa,price,
+    by:currentUser?currentUser.name:'Manager'};
+  distLog.unshift(entry);
+  fbAddDistLog(entry);
+
+  // Accumulate chiller balance
+  chillerBalance+=chiller;
+  updateChillerBadges();
+
+  // Update display
+  updateDistDisplay(entry,total);
+  addDistHistoryRow(entry);
+
+  // Update KPIs — use correct element ids that exist in the HTML
+  document.getElementById('ms-chiller-bal').textContent=chillerBalance+' L';
+  document.getElementById('ms-chiller-sub').textContent=chiller>0?chiller+' L added this session':'No chiller storage';
+  document.getElementById('ms-revenue').textContent='KSh '+(cash+mpesa||gate*price).toLocaleString();
+  document.getElementById('ms-rev-sub').textContent='Cash: KSh '+cash.toLocaleString()+' · M-Pesa: KSh '+mpesa.toLocaleString();
+
+  // Add gate transaction entries
+  if(cash>0) addGateTx('Cash',cash,gate,'cash');
+  if(mpesa>0) addGateTx('M-Pesa',mpesa,gate,'mpesa');
+
+  // Update price per litre input on page
+  const pplEl=document.getElementById('price-per-litre');
+  if(pplEl) pplEl.value=price;
+  recalcGateSales();
+
+  closeModal('modal-distribution');
+  showToast('Distribution saved ✓ Gate: '+gate+' L · KSh '+revenue.toLocaleString());
+}
+
+function updateDistDisplay(entry,total){
+  document.getElementById('dc-staff').textContent=entry.staff+' L';
+  document.getElementById('dc-director').textContent=entry.director+' L';
+  document.getElementById('dc-chiller').textContent=entry.chiller+' L';
+  document.getElementById('dc-gate').textContent=entry.gate+' L';
+  document.getElementById('dc-gate-sub').textContent=
+    'Cash KSh '+(entry.cash||0).toLocaleString()+' · M-Pesa KSh '+(entry.mpesa||0).toLocaleString();
+  const accounted=entry.staff+entry.director+entry.chiller+entry.gate;
+  document.getElementById('dc-total-check').textContent=accounted.toLocaleString()+' / '+total.toLocaleString()+' L';
+  document.getElementById('dc-total-check').style.color=
+    Math.abs(accounted-total)<=1?'var(--green)':'var(--coral)';
+  document.getElementById('dist-date-label').textContent=entry.date;
+  document.getElementById('gs-cash').textContent='KSh '+(entry.cash||0).toLocaleString();
+  document.getElementById('gs-cash-l').textContent=
+    entry.cash?Math.round(entry.cash/entry.price)+' L':'0 L';
+  document.getElementById('gs-mpesa').textContent='KSh '+(entry.mpesa||0).toLocaleString();
+  document.getElementById('gs-mpesa-l').textContent=
+    entry.mpesa?Math.round(entry.mpesa/entry.price)+' L':'0 L';
+}
+
+function addDistHistoryRow(e){
+  const tr=document.createElement('tr');
+  tr.innerHTML=`<td>${e.date}</td><td style="font-size:11px">${e.session}</td><td style="font-weight:600">${e.total.toLocaleString()}</td>
+    <td>${e.staff}</td><td>${e.director}</td><td>${e.chiller}</td><td>${e.gate.toLocaleString()}</td>
+    <td style="color:var(--green);font-weight:600">KSh ${(e.cash||0).toLocaleString()}</td>
+    <td style="color:var(--blue);font-weight:600">KSh ${(e.mpesa||0).toLocaleString()}</td>
+    <td>KSh ${e.price}</td><td style="font-size:11px;color:var(--muted)">${e.by}</td>`;
+  const body=document.getElementById('dist-history-body');
+  if(body) body.prepend(tr);
+}
+
+function addGateTx(method,amount,litres,type){
+  const list=document.getElementById('gate-tx-list');
+  if(!list) return;
+  // Remove placeholder
+  const placeholder=list.querySelector('div');
+  if(placeholder&&placeholder.style.textAlign==='center') placeholder.remove();
+  const time=new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+  const div=document.createElement('div');
+  div.className='ev-row';
+  div.innerHTML=`<span class="ev-dot" style="background:${type==='cash'?'var(--green-mid)':'var(--blue)'}"></span>
+    <span class="ev-name" style="font-size:11px">${method} · ${litres} L · ${time}</span>
+    <span class="ev-date" style="color:${type==='cash'?'var(--green)':'var(--blue)'};font-weight:600">KSh ${amount.toLocaleString()}</span>`;
+  list.prepend(div);
+}
+
+function recalcGateSales(){
+  const price=+document.getElementById('price-per-litre').value||50;
+  const cashL=parseInt(document.getElementById('gs-cash-l').textContent)||0;
+  const mpesaL=parseInt(document.getElementById('gs-mpesa-l').textContent)||0;
+  document.getElementById('gs-cash').textContent='KSh '+(cashL*price).toLocaleString();
+  document.getElementById('gs-mpesa').textContent='KSh '+(mpesaL*price).toLocaleString();
+  document.getElementById('ms-revenue').textContent='KSh '+((cashL+mpesaL)*price).toLocaleString();
+}
+
+function initDistDisplay(){
+  if(distLog.length){
+    const latest=distLog[0];
+    const total=getTodayProduction();
+    updateDistDisplay(latest,total);
+    document.getElementById('ms-total-prod').textContent=total.toLocaleString()+' L';
+    document.getElementById('ms-chiller-bal').textContent=chillerBalance+' L';
+    document.getElementById('ms-chiller-sub').textContent=
+      latest.chiller>0?latest.chiller+' L added last session':'No chiller storage logged';
+    const rev=(latest.cash||0)+(latest.mpesa||0);
+    document.getElementById('ms-revenue').textContent='KSh '+rev.toLocaleString();
+    document.getElementById('ms-rev-sub').textContent=
+      'Cash: KSh '+(latest.cash||0).toLocaleString()+' · M-Pesa: KSh '+(latest.mpesa||0).toLocaleString();
+    // Month revenue
+    const monthRev=distLog.reduce((s,d)=>s+(d.cash||0)+(d.mpesa||0),0);
+    document.getElementById('ms-month-rev').textContent='KSh '+monthRev.toLocaleString();
+    if(latest.cash>0||latest.mpesa>0){
+      if(latest.cash>0) addGateTx('Cash',latest.cash,latest.gate,'cash');
+      if(latest.mpesa>0) addGateTx('M-Pesa',latest.mpesa,latest.gate,'mpesa');
+    }
+  }
+  updateChillerBadges();
+  updateBioRevKPIs();
+}
+
+/* ══════════ BULK / BIO SALES ══════════ */
+let chillerBalance = 124;
+let bioSalesLog = [
+  {date:'Jun 1, 2026',litres:420,price:42,total:17640,payment:'M-Pesa',buyer:'Bio Foods KE',ref:'INV-0441',chillerAfter:80},
+  {date:'May 25, 2026',litres:380,price:42,total:15960,payment:'M-Pesa',buyer:'Bio Foods KE',ref:'INV-0438',chillerAfter:0},
+];
+
+function updateChillerBadges(){
+  const bal=chillerBalance;
+  if(document.getElementById('ms-chiller-bal')) document.getElementById('ms-chiller-bal').textContent=bal+' L';
+  if(document.getElementById('ms-chiller-sub')) document.getElementById('ms-chiller-sub').textContent=bal>0?'Accumulated — ready to sell':'Chiller empty';
+  if(document.getElementById('bio-chiller-badge')) document.getElementById('bio-chiller-badge').textContent=bal+' L in chiller';
+  if(document.getElementById('bio-chiller-balance')) document.getElementById('bio-chiller-balance').textContent=bal+' L';
+  if(document.getElementById('dc-chiller-running')) document.getElementById('dc-chiller-running').textContent=bal+' L';
+}
+
+function openBulkSaleModal(){
+  document.getElementById('bs-chiller-display').textContent=chillerBalance+' L';
+  document.getElementById('bs-chiller-after').textContent=chillerBalance+' L';
+  document.getElementById('bs-total-preview').textContent='KSh 0';
+  document.getElementById('bs-date').value=new Date().toISOString().slice(0,10);
+  document.getElementById('bs-litres').value='';
+  document.getElementById('bs-ref').value='';
+  document.getElementById('bs-warning').style.display='none';
+  openModal('modal-bulk-sale');
+}
+
+function updateBsTotal(){
+  const litres=+document.getElementById('bs-litres').value||0;
+  const price=+document.getElementById('bs-price').value||42;
+  const total=litres*price;
+  const after=chillerBalance-litres;
+  document.getElementById('bs-total-preview').textContent='KSh '+total.toLocaleString();
+  document.getElementById('bs-chiller-after').textContent=(after>=0?after:0)+' L';
+  document.getElementById('bs-chiller-after').style.color=after<0?'var(--coral)':'var(--text)';
+  document.getElementById('bs-warning').style.display=after<-1?'block':'none';
+}
+
+function saveBulkSale(){
+  const litres=+document.getElementById('bs-litres').value||0;
+  const price=+document.getElementById('bs-price').value||42;
+  const date=document.getElementById('bs-date').value;
+  const payment=document.getElementById('bs-payment').value;
+  const buyer=document.getElementById('bs-buyer').value.trim()||'Bio Buyer';
+  const ref=document.getElementById('bs-ref').value.trim();
+  if(!litres){showToast('Please enter litres sold');return;}
+  if(litres>chillerBalance+0.5){showToast('⚠ Exceeds chiller balance of '+chillerBalance+' L');return;}
+  if(!date){showToast('Please select sale date');return;}
+  const total=litres*price;
+  const chillerAfter=Math.max(0,chillerBalance-litres);
+  const dateDisplay=fmtDate(date);
+  chillerBalance=chillerAfter;
+  updateChillerBadges();
+  const entry={date:dateDisplay,litres,price,total,payment,buyer,ref,chillerAfter};
+  bioSalesLog.unshift(entry);
+  fbAddBioSale(entry);
+  const tr=document.createElement('tr');
+  tr.innerHTML=`<td>${dateDisplay}</td><td style="font-weight:600">${litres.toLocaleString()} L</td><td>${price}</td>
+    <td style="font-weight:600;color:var(--blue)">KSh ${total.toLocaleString()}</td>
+    <td><span class="pill p-B">${payment}</span></td>
+    <td style="font-size:11px;color:var(--muted)">${buyer}${ref?' – '+ref:''}</td>
+    <td>${chillerAfter} L</td>
+    <td style="font-size:11px;color:var(--muted)">${currentUser?currentUser.name:'Manager'}</td>`;
+  document.getElementById('bio-sales-body').prepend(tr);
+  updateBioRevKPIs();
+  updateMonthRevKPI();
+  closeModal('modal-bulk-sale');
+  showToast('Bulk sale saved ✓ '+litres+' L · KSh '+total.toLocaleString()+' · Chiller: '+chillerAfter+' L');
+}
+
+function updateBioRevKPIs(){
+  const weekTotal=bioSalesLog.slice(0,2).reduce((s,e)=>s+e.total,0);
+  const monthTotal=bioSalesLog.reduce((s,e)=>s+e.total,0);
+  const avgPrice=bioSalesLog.length?Math.round(bioSalesLog.reduce((s,e)=>s+e.price,0)/bioSalesLog.length):42;
+  if(document.getElementById('bio-week-rev')) document.getElementById('bio-week-rev').textContent='KSh '+weekTotal.toLocaleString();
+  if(document.getElementById('bio-month-rev')) document.getElementById('bio-month-rev').textContent='KSh '+monthTotal.toLocaleString();
+  if(document.getElementById('bio-avg-price')) document.getElementById('bio-avg-price').textContent='KSh '+avgPrice;
+}
+
+function updateMonthRevKPI(){
+  const gateRev=distLog.reduce((s,d)=>s+(d.cash||0)+(d.mpesa||0),0);
+  const bioRev=bioSalesLog.reduce((s,e)=>s+e.total,0);
+  if(document.getElementById('ms-month-rev')) document.getElementById('ms-month-rev').textContent='KSh '+(gateRev+bioRev).toLocaleString();
+}
+
+function drawMilkBars(){
+  const data=[1186,1240,1218,1310,1244,1262,1284];
+  const days=['Mon','Tue','Wed','Thu','Fri','Sat','Today'];
+  const mx=Math.max(...data);
+  document.getElementById('milk-chart').innerHTML=data.map((v,i)=>
+    `<div class="bar-wrap"><div class="bar" style="height:${Math.round((v/mx)*75)}px;${i===6?'background:var(--green);opacity:1':''}"></div><div class="bar-lbl">${days[i]}</div></div>`
+  ).join('');
+}
+
+/* ══════════ REPORTS & EXPORT ══════════ */
+function setRptPeriod(p){
+  const now=new Date();
+  let from,to;
+  if(p==='month'){from=new Date(now.getFullYear(),now.getMonth(),1);to=new Date(now.getFullYear(),now.getMonth()+1,0);}
+  else if(p==='lastmonth'){from=new Date(now.getFullYear(),now.getMonth()-1,1);to=new Date(now.getFullYear(),now.getMonth(),0);}
+  else if(p==='quarter'){const q=Math.floor(now.getMonth()/3);from=new Date(now.getFullYear(),q*3,1);to=new Date(now.getFullYear(),q*3+3,0);}
+  else{from=new Date(now.getFullYear(),0,1);to=new Date(now.getFullYear(),11,31);}
+  document.getElementById('rpt-from').value=from.toISOString().slice(0,10);
+  document.getElementById('rpt-to').value=to.toISOString().slice(0,10);
+}
+
+function fmtDate(d){return d?new Date(d).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}):'–';}
+
+function addExportLog(name,period){
+  const now=new Date();
+  const tr=document.createElement('tr');
+  const ts=now.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'})+' '+now.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+  const fn='Wileli_'+name.replace(/\s/g,'_')+'_'+td()+'.xlsx';
+  tr.innerHTML=`<td>${name}</td><td>${period}</td><td>${currentUser?currentUser.name:'Manager'}</td><td>${ts}</td><td style="color:var(--green);font-size:11px">${fn}</td>`;
+  const body=document.getElementById('export-log-body');
+  if(body) body.prepend(tr);
+}
+
+function getRptPeriodLabel(){
+  const f=document.getElementById('rpt-from')?.value||'';
+  const t=document.getElementById('rpt-to')?.value||'';
+  return f&&t?fmtDate(f)+' – '+fmtDate(t):'All records';
+}
+
+function styleSheet(ws){
+  // Column widths helper
+  ws['!cols']=[{wch:12},{wch:18},{wch:14},{wch:12},{wch:10},{wch:14},{wch:13},{wch:11},{wch:11},{wch:18},{wch:18},{wch:30}];
+  return ws;
+}
+
+function exportReport(type){
+  const wb=XLSX.utils.book_new();
+  const period=getRptPeriodLabel();
+  const farm='Wileli Farm — Ngata, Nakuru';
+  const header=(title)=>[['Wileli Farm Management System'],['Report: '+title],['Period: '+period],['Generated: '+new Date().toLocaleString('en-GB')],[''],[]];
+
+  if(type==='herd-full'||type==='herd-lactating'||type==='herd-young'||type==='master'){
+    let data=CATTLE;
+    let sheetName='Herd Register';
+    if(type==='herd-lactating'){data=CATTLE.filter(c=>c.status==='lactating');sheetName='Lactating Cows';}
+    if(type==='herd-young'){data=CATTLE.filter(c=>['calf','heifer','bulling'].includes(c.status));sheetName='Calves & Heifers';}
+    const rows=[
+      ...header(sheetName),
+      ['ID','Name','Breed','DOB','Age','Type/Group','Status','Yield (L)','Weight (kg)','Sire','Dam','Traits','Notes'],
+      ...data.map(c=>[
+        c.id,c.name,c.breed,c.dob||'–',c.dob?calcAge(c.dob):(c.age||'–'),
+        (['Calf','Heifer','Bulling'].includes(c.group)?c.group:'Group '+c.group),
+        cap(c.status),c.yield||0,c.weight,
+        c.sire_name||c.sire||'–',c.dam_name||c.dam||'–',
+        (c.traits||[]).join('; '),c.notes||''
+      ])
+    ];
+    XLSX.utils.book_append_sheet(wb,styleSheet(XLSX.utils.aoa_to_sheet(rows)),sheetName);
+    if(type!=='master'){XLSX.writeFile(wb,'Wileli_Cattle_'+td()+'.xlsx');addExportLog(sheetName,period);showToast(sheetName+' exported ✓');return;}
+  }
+
+  if(type==='milk-full'||type==='milk-daily'||type==='milk-percow'||type==='master'){
+    // Per-cow sheet
+    const perCowRows=[
+      ...header('Milk Per Cow'),
+      ['ID','Name','Breed','Group','AM (L)','PM (L)','Total (L)','Status'],
+      ...CATTLE.filter(c=>c.status==='lactating').sort((a,b)=>b.yield-a.yield).map(c=>{
+        const y=cowYields[c.id]||{am:parseFloat((c.yield*0.6).toFixed(1)),pm:parseFloat((c.yield*0.4).toFixed(1)),total:c.yield};
+        return[c.id,c.name,c.breed,'Group '+c.group,y.am,y.pm,y.total,cap(c.status)];
+      })
+    ];
+    XLSX.utils.book_append_sheet(wb,styleSheet(XLSX.utils.aoa_to_sheet(perCowRows)),'Per Cow');
+    // Daily log sheet
+    const dailyRows=[...header('Daily Milk Log'),['Date','Grp A (L)','Grp B (L)','Grp C (L)','AM Total','PM Total','Day Total','Cows']];
+    document.querySelectorAll('#milk-body tr').forEach(tr=>dailyRows.push(Array.from(tr.querySelectorAll('td')).map(td=>td.textContent)));
+    XLSX.utils.book_append_sheet(wb,styleSheet(XLSX.utils.aoa_to_sheet(dailyRows)),'Daily Log');
+    // Bio / Bulk sales sheet
+    const bioRows=[
+      ...header('Bulk Sales — Bio Buyer'),
+      ['Sale Date','Litres (L)','Price/L (KSh)','Total (KSh)','Payment','Buyer','Invoice Ref','Chiller After (L)'],
+      ...bioSalesLog.map(e=>[e.date,e.litres,e.price,e.total,e.payment,e.buyer,e.ref||'–',e.chillerAfter])
+    ];
+    XLSX.utils.book_append_sheet(wb,styleSheet(XLSX.utils.aoa_to_sheet(bioRows)),'Bulk Sales (Bio)');
+    // Distribution & Sales sheet
+    const distRows=[
+      ...header('Milk Distribution & Sales'),
+      ['Date','Session','Total (L)','Staff (L)','Director (L)','Chiller (L)','Gate (L)','Cash (KSh)','M-Pesa (KSh)','Total Revenue','Price/L','Logged By'],
+      ...distLog.map(d=>[d.date,d.session,d.total,d.staff,d.director,d.chiller,d.gate,
+        d.cash||0,d.mpesa||0,(d.cash||0)+(d.mpesa||0),'KSh '+d.price,d.by])
+    ];
+    XLSX.utils.book_append_sheet(wb,styleSheet(XLSX.utils.aoa_to_sheet(distRows)),'Distribution & Sales');
+    if(type==='milk-percow'){XLSX.writeFile(wb,'Wileli_Milk_PerCow_'+td()+'.xlsx');addExportLog('Milk Per Cow',period);showToast('Milk Per Cow exported ✓');return;}
+    if(type==='milk-daily'){XLSX.writeFile(wb,'Wileli_Milk_Daily_'+td()+'.xlsx');addExportLog('Daily Milk Log',period);showToast('Daily Milk Log exported ✓');return;}
+    if(type==='milk-full'){XLSX.writeFile(wb,'Wileli_Milk_'+td()+'.xlsx');addExportLog('Milk Production',period);showToast('Milk Production exported ✓');return;}
+  }
+
+  if(type==='feed-full'||type==='feed-rations'||type==='feed-cost'||type==='master'){
+    const logRows=[...header('Feeding Log'),['Date','Grp A','Grp B','Grp C','Grp D','Bulling','Heifer','Calf Starter','Calf Milk (L)','Hay (kg)','Minerals','Logged By']];
+    document.querySelectorAll('#feed-body tr').forEach(tr=>logRows.push(Array.from(tr.querySelectorAll('td')).map(td=>td.textContent)));
+    XLSX.utils.book_append_sheet(wb,styleSheet(XLSX.utils.aoa_to_sheet(logRows)),'Feeding Log');
+    const rationRows=[
+      ...header('Ration Schedule'),
+      ['Group','Description','Dairy Meal (kg/hd)','Hay (kg/hd)','Minerals (g/hd)'],
+      ['Group A','High yield (>20 L)',document.getElementById('fa-m')?.value||18,document.getElementById('fa-h')?.value||4,document.getElementById('fa-n')?.value||80],
+      ['Group B','Medium (12–20 L)',document.getElementById('fb-m')?.value||14,document.getElementById('fb-h')?.value||4,document.getElementById('fb-n')?.value||60],
+      ['Group C','Low (<12 L)',document.getElementById('fc-m')?.value||10,document.getElementById('fc-h')?.value||4,document.getElementById('fc-n')?.value||50],
+      ['Group D','Dry/Pregnant',document.getElementById('fd-m')?.value||6,document.getElementById('fd-h')?.value||5,document.getElementById('fd-n')?.value||40],
+      ['Bulling','~15–24 months',document.getElementById('fbull-m')?.value||4,document.getElementById('fbull-h')?.value||4,document.getElementById('fbull-n')?.value||35],
+      ['Heifer','6–15 months',document.getElementById('fheif-m')?.value||2,document.getElementById('fheif-h')?.value||3,document.getElementById('fheif-n')?.value||25],
+      ['Calf','<6 months — starter','0.5 kg starter','ad-lib hay','–'],
+      ['Calf','<6 months — milk','4 L milk/CMR','–','–'],
+    ];
+    XLSX.utils.book_append_sheet(wb,styleSheet(XLSX.utils.aoa_to_sheet(rationRows)),'Ration Schedule');
+    const costRows=[
+      ...header('Feed Cost Estimate'),
+      ['Item','Daily (KSh)','Weekly (KSh)','Monthly (KSh)'],
+      ['Dairy Meal (all groups)','4,820','33,740','144,600'],
+      ['Hay / Silage','2,208','15,456','66,240'],
+      ['Minerals','380','2,660','11,400'],
+      ['Calf Milk/CMR','600','4,200','18,000'],
+      [''],['Total Feed Cost','8,008','56,056','240,240'],
+    ];
+    XLSX.utils.book_append_sheet(wb,styleSheet(XLSX.utils.aoa_to_sheet(costRows)),'Feed Costs');
+    if(type==='feed-rations'){XLSX.writeFile(wb,'Wileli_Rations_'+td()+'.xlsx');addExportLog('Ration Schedule',period);showToast('Ration Schedule exported ✓');return;}
+    if(type==='feed-cost'){XLSX.writeFile(wb,'Wileli_FeedCost_'+td()+'.xlsx');addExportLog('Feed Costs',period);showToast('Feed Costs exported ✓');return;}
+    if(type==='feed-full'){XLSX.writeFile(wb,'Wileli_Feeding_'+td()+'.xlsx');addExportLog('Feeding Report',period);showToast('Feeding Report exported ✓');return;}
+  }
+
+  if(type==='breeding-full'||type==='breeding-due'||type==='master'){
+    const pregnant=CATTLE.filter(c=>c.status==='pregnant');
+    const rows=[
+      ...header('Breeding & Reproduction'),
+      ['ID','Name','Breed','DOB','Age','Status','Last Service Date','Sire / Semen','Expected Calving','Notes'],
+      ...pregnant.map(c=>[ c.id,c.name,c.breed,c.dob||'–',c.dob?calcAge(c.dob):(c.age||'–'),cap(c.status),'–',c.sire_name||'Unknown','–',c.notes||'' ]),
+      [''],['— Breeding history from records —'],
+    ];
+    document.querySelectorAll('#breeding-body tr').forEach(tr=>rows.push(Array.from(tr.querySelectorAll('td')).map(td=>td.textContent)));
+    XLSX.utils.book_append_sheet(wb,styleSheet(XLSX.utils.aoa_to_sheet(rows)),'Breeding');
+    if(type==='breeding-due'||type==='breeding-full'){XLSX.writeFile(wb,'Wileli_Breeding_'+td()+'.xlsx');addExportLog('Breeding Report',period);showToast('Breeding Report exported ✓');return;}
+  }
+
+  if(type==='health-full'||type==='health-active'||type==='master'){
+    const rows=[
+      ...header('Health & Treatments'),
+      ['ID','Name','Condition','Severity','Date','Treatment','Vet / Staff','Status','Notes'],
+    ];
+    document.querySelectorAll('#health-body tr, .health-row').forEach(tr=>rows.push(Array.from(tr.querySelectorAll('td')).map(td=>td.textContent)));
+    // fallback sample
+    if(rows.length<=7){rows.push(['WF-088','Zawadi','Mastitis','Moderate','Jun 2, 2026','Intramammary antibiotic','Dr. Kamau','Ongoing','Left rear quarter']);}
+    XLSX.utils.book_append_sheet(wb,styleSheet(XLSX.utils.aoa_to_sheet(rows)),'Health Records');
+    if(type==='health-active'||type==='health-full'){XLSX.writeFile(wb,'Wileli_Health_'+td()+'.xlsx');addExportLog('Health Report',period);showToast('Health Report exported ✓');return;}
+  }
+
+  if(type==='finance-full'||type==='finance-pl'||type==='master'){
+    const rows=[
+      ...header('Finance Report'),
+      ['Category','Amount (KSh)','Notes'],
+      ['REVENUE','',''],
+      ['Milk Sales',486200,'June 2026'],
+      ['Animal Sales',0,''],
+      ['Other Income',0,''],
+      ['Total Revenue',486200,''],
+      [''],
+      ['EXPENSES','',''],
+      ['Feed & Supplements',108400,'51% of expenses'],
+      ['Labour',60000,'28%'],
+      ['Veterinary',25400,'12%'],
+      ['Utilities & Other',19000,'9%'],
+      ['Total Expenses',212800,''],
+      [''],
+      ['NET PROFIT',273400,'56.3% margin'],
+      [''],
+      ['TRANSACTIONS','',''],
+    ];
+    document.querySelectorAll('.tx-row').forEach(row=>{
+      const desc=row.querySelector('.tx-desc, div div:first-child')?.textContent||'';
+      const amt=row.querySelector('.tx-amt')?.textContent||'';
+      rows.push([desc,amt,'']);
+    });
+    XLSX.utils.book_append_sheet(wb,styleSheet(XLSX.utils.aoa_to_sheet(rows)),'Finance');
+    if(type==='finance-pl'||type==='finance-full'){XLSX.writeFile(wb,'Wileli_Finance_'+td()+'.xlsx');addExportLog('Finance Report',period);showToast('Finance Report exported ✓');return;}
+  }
+
+  if(type==='lineage-full'||type==='lineage-bulls'||type==='master'){
+    const rows=[
+      ...header('Lineage & Genetics'),
+      ['ID','Name','Breed','Sire ID','Sire Name','Dam ID','Dam Name','Pat. Grandsire','Pat. Granddam','Traits','Notes'],
+      ...CATTLE.map(c=>[c.id,c.name,c.breed,c.sire,c.sire_name,c.dam,c.dam_name,c.pgSire||'–',c.pgDam||'–',(c.traits||[]).join('; '),c.notes||''])
+    ];
+    XLSX.utils.book_append_sheet(wb,styleSheet(XLSX.utils.aoa_to_sheet(rows)),'Lineage');
+    // Bulls summary
+    const bulls={};
+    CATTLE.forEach(c=>{const s=c.sire_name||c.sire||'Unknown';if(!bulls[s])bulls[s]={count:0,cows:[]};bulls[s].count++;bulls[s].cows.push(c.id);});
+    const bullRows=[...header('Sires Used'),['Sire','Progeny Count','Animal IDs'],...Object.entries(bulls).sort((a,b)=>b[1].count-a[1].count).map(([s,v])=>[s,v.count,v.cows.join(', ')])];
+    XLSX.utils.book_append_sheet(wb,styleSheet(XLSX.utils.aoa_to_sheet(bullRows)),'By Sire');
+    if(type==='lineage-bulls'||type==='lineage-full'){XLSX.writeFile(wb,'Wileli_Lineage_'+td()+'.xlsx');addExportLog('Lineage Report',period);showToast('Lineage Report exported ✓');return;}
+  }
+
+  // Master report — all sheets already added above
+  if(type==='master'){
+    // Summary sheet first — insert at beginning
+    const totals={total:CATTLE.length,lact:CATTLE.filter(c=>c.status==='lactating').length,preg:CATTLE.filter(c=>c.status==='pregnant').length,dry:CATTLE.filter(c=>c.status==='dry').length,heifer:CATTLE.filter(c=>c.status==='heifer').length,bulling:CATTLE.filter(c=>c.status==='bulling').length,calf:CATTLE.filter(c=>c.status==='calf').length};
+    const sumRows=[
+      ['WILELI FARM — MASTER REPORT',''],
+      ['Generated:',new Date().toLocaleString('en-GB')],['Period:',period],[''],
+      ['HERD SUMMARY',''],
+      ['Total Animals',totals.total],
+      ['  Lactating',totals.lact],['  Pregnant',totals.preg],['  Dry',totals.dry],
+      ['  Heifers',totals.heifer],['  Bulling',totals.bulling],['  Calves',totals.calf],[''],
+      ['PRODUCTION SUMMARY',''],
+      ['Today Milk','1,284 L'],['This Month','36,840 L'],['Avg per cow / day','14.4 L'],[''],
+      ['FINANCE SUMMARY',''],
+      ['Revenue (June)','KSh 486,200'],['Expenses (June)','KSh 212,800'],['Net Profit','KSh 273,400'],['Margin','56.3%'],
+    ];
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(sumRows),'Summary');
+    // Re-order: put Summary first
+    wb.SheetNames=(['Summary',...wb.SheetNames.filter(n=>n!=='Summary')]);
+    XLSX.writeFile(wb,'Wileli_Master_'+td()+'.xlsx');
+    addExportLog('Full Farm Summary',period);
+    showToast('Master Report downloaded ✓');
+  }
+}
+
+// Keep old exportPage as alias for the top Export button
+function exportPage(){
+  const active=document.querySelector('.page.active').id.replace('page-','');
+  const map={
+    cattle:'herd-full',milk:'milk-full',feeding:'feed-full',
+    lineage:'lineage-full',finance:'finance-full',
+    breeding:'breeding-full',health:'health-full',
+    overview:'master',reports:'master',groups:'master'
+  };
+  exportReport(map[active]||'master');
+}
+
+/* ══════════ EXCEL IMPORT ══════════ */
+let importedRows = [];
+
+function importDragOver(e){e.preventDefault();document.getElementById('import-dropzone').style.borderColor='var(--green-mid)';document.getElementById('import-dropzone').style.background='var(--green-light)';}
+function importDragLeave(e){document.getElementById('import-dropzone').style.borderColor='var(--border)';document.getElementById('import-dropzone').style.background='var(--bg)';}
+function importDrop(e){e.preventDefault();importDragLeave(e);const file=e.dataTransfer.files[0];if(file)processImportFile(file);}
+function importFileChosen(input){if(input.files[0])processImportFile(input.files[0]);}
+
+function processImportFile(file){
+  const reader=new FileReader();
+  reader.onload=function(e){
+    try{
+      const wb=XLSX.read(e.target.result,{type:'binary'});
+      const ws=wb.Sheets[wb.SheetNames[0]];
+      const raw=XLSX.utils.sheet_to_json(ws,{defval:''});
+      if(!raw.length){showToast('⚠ File is empty');return;}
+      parseImportRows(raw);
+    }catch(err){showToast('⚠ Could not read file. Is it a valid Excel file?');}
+  };
+  reader.readAsBinaryString(file);
+}
+
+// Normalise header names (case-insensitive, allow spaces or underscores)
+function norm(s){return String(s||'').toLowerCase().replace(/[\s_]+/g,'');}
+
+function parseImportRows(raw){
+  importedRows=[];
+  const warnings=[];
+  const colMap={};
+  const firstKey=Object.keys(raw[0]);
+  firstKey.forEach(k=>{
+    const n=norm(k);
+    if(n.includes('id')&&!n.includes('sire')&&!n.includes('dam'))colMap.id=k;
+    else if(n==='name')colMap.name=k;
+    else if(n==='breed')colMap.breed=k;
+    else if(n==='dob'||n.includes('dateofbirth')||n.includes('birthdate')||n==='born')colMap.dob=k;
+    else if(n==='age'&&!colMap.dob)colMap.age=k;
+    else if(n==='group')colMap.group=k;
+    else if(n==='status'||n==='type'||n.includes('animaltype'))colMap.status=k;
+    else if(n.includes('yield')||n.includes('lastyield'))colMap.yield=k;
+    else if(n.includes('weight'))colMap.weight=k;
+    else if(n==='sire'||n.includes('sireid'))colMap.sire=k;
+    else if(n==='dam'||n.includes('damid'))colMap.dam=k;
+    else if(n.includes('trait'))colMap.traits=k;
+    else if(n.includes('note'))colMap.notes=k;
+  });
+
+  const required=['id','name','breed'];
+  const missing=required.filter(f=>!colMap[f]);
+  if(missing.length){showToast('⚠ Missing columns: '+missing.join(', '));return;}
+
+  // Extended valid statuses including calf types
+  const validStatuses=['lactating','pregnant','dry','sick','calf','heifer','bulling'];
+  const validMilkGroups=['a','b','c','d'];
+  const validAllGroups=['a','b','c','d','calf','heifer','bulling'];
+
+  raw.forEach((row,i)=>{
+    const id=String(row[colMap.id]||'').trim();
+    const name=String(row[colMap.name]||'').trim();
+    const breed=String(row[colMap.breed]||'').trim();
+    if(!id||!name){warnings.push(`Row ${i+2}: Skipped (missing ID or Name)`);return;}
+
+    // Resolve status/type
+    let statusRaw=(String(row[colMap.status]||'').trim().toLowerCase());
+    if(!statusRaw||!validStatuses.includes(statusRaw)){
+      // Try to infer from group
+      const grpRaw2=(String(row[colMap.group]||'').trim().toLowerCase().replace('group','').trim());
+      if(grpRaw2==='calf')statusRaw='calf';
+      else if(grpRaw2==='heifer')statusRaw='heifer';
+      else if(grpRaw2==='bulling')statusRaw='bulling';
+      else statusRaw='dry';
+      if(!validStatuses.includes(statusRaw))warnings.push(`Row ${i+2} (${id}): Status not recognised, set to "dry"`);
+    }
+
+    // Resolve group
+    let grpRaw=(String(row[colMap.group]||'').trim().toLowerCase().replace('group','').replace(/\s/g,''));
+    let grp;
+    if(grpRaw==='calf')grp='Calf';
+    else if(grpRaw==='heifer')grp='Heifer';
+    else if(grpRaw==='bulling')grp='Bulling';
+    else if(validMilkGroups.includes(grpRaw))grp=grpRaw.toUpperCase();
+    else{
+      // Infer from status
+      if(statusRaw==='calf')grp='Calf';
+      else if(statusRaw==='heifer')grp='Heifer';
+      else if(statusRaw==='bulling')grp='Bulling';
+      else grp='D';
+      warnings.push(`Row ${i+2} (${id}): Group "${row[colMap.group]||''}" not recognised, set to "${grp}"`);
+    }
+
+    // Resolve DOB / age
+    let dob='', age='–';
+    if(colMap.dob){
+      const dobRaw=row[colMap.dob];
+      if(dobRaw){
+        // Excel serial number or date string
+        if(typeof dobRaw==='number'){
+          // Excel date serial
+          const excelEpoch=new Date(1900,0,1);
+          const d=new Date(excelEpoch.getTime()+(dobRaw-2)*86400000);
+          dob=d.toISOString().slice(0,10);
+        } else {
+          const parsed=new Date(String(dobRaw));
+          dob=isNaN(parsed)?'':parsed.toISOString().slice(0,10);
+        }
+        age=dob?calcAge(dob):'–';
+      }
+    }
+    if(!dob&&colMap.age){age=String(row[colMap.age]||'').trim()||'–';}
+
+    const yieldVal=parseFloat(row[colMap.yield])||0;
+    const weight=parseFloat(row[colMap.weight])||0;
+    const traitsRaw=colMap.traits?String(row[colMap.traits]||''):'';
+    const traits=traitsRaw?traitsRaw.split(/[;,]/).map(t=>t.trim()).filter(Boolean):[];
+    importedRows.push({
+      id,name,breed,dob,age,group:grp,
+      status:statusRaw,
+      yield:yieldVal,weight,
+      sire:String(row[colMap.sire]||'').trim()||'Unknown',
+      sire_name:String(row[colMap.sire]||'').trim()||'Unknown',
+      sire_breed:'Unknown',
+      dam:String(row[colMap.dam]||'').trim()||'Unknown',
+      dam_name:String(row[colMap.dam]||'').trim()||'Unknown',
+      pgSire:'Unknown',pgDam:'Unknown',
+      traits,notes:colMap.notes?String(row[colMap.notes]||''):'',
+      entry:new Date().toLocaleDateString('en-GB',{month:'short',year:'numeric'})
+    });
+  });
+
+  if(!importedRows.length){showToast('⚠ No valid rows found');return;}
+
+  // Show preview
+  const preview=document.getElementById('import-preview');
+  const head=document.getElementById('import-preview-head');
+  const body=document.getElementById('import-preview-body');
+  const label=document.getElementById('import-preview-label');
+  label.textContent=`Preview: ${importedRows.length} animal(s) ready to import`;
+  head.innerHTML='<th>ID</th><th>Name</th><th>Breed</th><th>DOB</th><th>Age</th><th>Group</th><th>Status</th><th>Weight</th>';
+  body.innerHTML=importedRows.slice(0,10).map(r=>`
+    <tr>
+      <td class="cow-id">${r.id}</td><td>${r.name}</td><td>${r.breed}</td>
+      <td style="font-size:10px">${r.dob||'–'}</td><td>${r.age}</td>
+      <td><span class="pill p-${r.group}">${r.group}</span></td>
+      <td><span class="pill p-${r.status}">${cap(r.status)}</span></td>
+      <td>${r.weight||'–'} kg</td>
+    </tr>`).join('');
+  if(importedRows.length>10)body.innerHTML+=`<tr><td colspan="8" style="text-align:center;color:var(--muted);font-size:11px">… and ${importedRows.length-10} more</td></tr>`;
+
+  const warnDiv=document.getElementById('import-warnings');
+  warnDiv.textContent=warnings.length?'⚠ '+warnings.join(' | '):'';
+  preview.style.display='block';
+  document.getElementById('import-confirm-btn').style.display='inline-flex';
+}
+
+function confirmImport(){
+  let added=0,updated=0;
+  importedRows.forEach(r=>{
+    const idx=CATTLE.findIndex(c=>c.id===r.id);
+    if(idx>=0){CATTLE[idx]={...CATTLE[idx],...r};updated++;fbUpdateCow(CATTLE[idx]);}
+    else{CATTLE.push(r);added++;fbSaveCow(r);}
+  });
+  // Refresh yields for any new lactating cows
+  CATTLE.filter(c=>c.status==='lactating'&&!cowYields[c.id]).forEach(c=>{
+    cowYields[c.id]={am:+(c.yield*0.55).toFixed(1),pm:+(c.yield*0.45).toFixed(1),total:c.yield};
+  });
+  renderCattle();
+  renderGroups();
+  renderCowYields();
+  closeModal('modal-import-excel');
+  resetImport();
+  showToast(`✓ Import complete: ${added} added, ${updated} updated`);
+}
+
+function resetImport(){
+  importedRows=[];
+  document.getElementById('import-preview').style.display='none';
+  document.getElementById('import-confirm-btn').style.display='none';
+  document.getElementById('import-file-input').value='';
+  document.getElementById('import-dropzone').style.borderColor='var(--border)';
+  document.getElementById('import-dropzone').style.background='var(--bg)';
+}
+
+function downloadImportTemplate(){
+  const wb=XLSX.utils.book_new();
+  const rows=[
+    ['ID','Name','Breed','DOB','Group','Status','Last Yield (L)','Weight (kg)','Sire','Dam','Traits','Notes'],
+    ['WF-200','Sample Cow','Friesian','2022-03-15','A','lactating',22.5,510,'BARON-KE01','WF-001','High milk yield; Calm temperament','Example row — delete before importing'],
+    ['WF-201','Sample Heifer','Ayrshire','2024-10-01','Heifer','heifer',0,220,'AYRSHIRE-BULL','WF-003','',''],
+    ['WF-202','Sample Bulling','Friesian','2024-03-20','Bulling','bulling',0,310,'BARON-KE01','WF-001','','Ready for first service'],
+    ['WF-203','Sample Calf','Friesian','2026-03-10','Calf','calf',0,65,'BARON-KE01','WF-001','','Born Mar 2026'],
+  ];
+  const ws=XLSX.utils.aoa_to_sheet(rows);
+  ws['!cols']=[{wch:10},{wch:16},{wch:12},{wch:12},{wch:10},{wch:12},{wch:14},{wch:12},{wch:14},{wch:10},{wch:30},{wch:30}];
+  XLSX.utils.book_append_sheet(wb,ws,'Animal Import Template');
+  XLSX.writeFile(wb,'Wileli_Import_Template.xlsx');
+  showToast('Template downloaded ✓');
+}
+
+/* ══════════ UTILS ══════════ */
+function cap(s){return s?s.charAt(0).toUpperCase()+s.slice(1):'';}
+function td(){return new Date().toISOString().slice(0,10);}
+function openModal(id){document.getElementById(id).classList.add('open');}
+function closeModal(id){document.getElementById(id).classList.remove('open');}
+document.querySelectorAll('.modal-overlay').forEach(o=>o.addEventListener('click',e=>{if(e.target===o)o.classList.remove('open');}));
+function showToast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2800);}
+
+/* ── Breeding Record ── */
+function saveBreedingRecord(){
+  const id = document.getElementById('br-id').value.trim().toUpperCase();
+  const date = document.getElementById('br-date').value;
+  const bull = document.getElementById('br-bull').value.trim();
+  const method = document.getElementById('br-method').value;
+  if(!id){ showToast('⚠ Please enter Animal ID'); return; }
+  if(!date){ showToast('⚠ Please select insemination date'); return; }
+  const cow = CATTLE.find(c=>c.id===id);
+  if(!cow){ showToast('⚠ Animal '+id+' not found in register'); return; }
+  // Calculate expected calving (283 days)
+  const calvDate = new Date(date); calvDate.setDate(calvDate.getDate()+283);
+  const calving = calvDate.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
+  const dateDisplay = new Date(date).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+  const tr = document.createElement('tr');
+  tr.innerHTML=`<td>${dateDisplay}</td><td class="cow-id">${id}</td><td>${cow.name}</td><td>${method}</td><td>${bull||'Unknown'}</td><td>${calving}</td><td><span class="pill p-pregnant">Pregnant</span></td><td><button class="btn btn-o btn-sm" onclick="cycleBreedingStatus(this)">Update</button></td>`;
+  document.getElementById('breeding-body').prepend(tr);
+  cow.status='pregnant';
+  fbUpdateCow(cow);
+  renderCattle();
+  fbAddBreedingRecord({animalId:id,animalName:cow.name,date,bull,method,calving,loggedBy:currentUser?currentUser.name:'Staff'});
+  ['br-id','br-bull','br-date'].forEach(f=>{const el=document.getElementById(f);if(el)el.value='';});
+  document.getElementById('br-method').selectedIndex=0;
+  closeModal('modal-add-breeding');
+  showToast('✓ Breeding record saved — '+id+' '+cow.name+' marked pregnant. Expected calving: '+calving);
+}
+
+/* ── Treatment Record ── */
+function saveTreatment(){
+  const id = document.getElementById('tr-id').value.trim().toUpperCase();
+  const date = document.getElementById('tr-date').value;
+  const cond = document.getElementById('tr-cond').value.trim();
+  const treat = document.getElementById('tr-treat').value.trim();
+  const vet = document.getElementById('tr-vet').value.trim();
+  const status = document.getElementById('tr-status').value;
+  if(!id){ showToast('⚠ Please enter Animal ID'); return; }
+  if(!cond){ showToast('⚠ Please enter the condition / diagnosis'); return; }
+  const cow = CATTLE.find(c=>c.id===id);
+  const cowName = cow ? cow.name : '–';
+  const dateDisplay = date ? new Date(date).toLocaleDateString('en-GB',{day:'numeric',month:'short'}) : '–';
+  const statusCls = status==='Ongoing' ? 'p-sick' : status==='Improving' ? 'p-improving' : 'p-resolved';
+  const tr = document.createElement('tr');
+  tr.innerHTML=`<td>${dateDisplay}</td><td class="cow-id">${id}</td><td>${cowName}</td><td>${cond}</td><td>${treat||'–'}</td><td>${vet||'–'}</td><td><span class="pill ${statusCls}">${status}</span></td><td><button class="btn btn-o btn-sm" onclick="cycleHealthStatus(this)">Update</button></td>`;
+  document.getElementById('health-body').prepend(tr);
+  // Sync cattle status
+  if(cow){
+    if(status==='Ongoing') cow.status='sick';
+    else if(status==='Resolved') cow.status = (cow.group==='D'?'dry':'lactating');
+    fbUpdateCow(cow);
+    renderCattle();
+  }
+  fbAddHealthRecord({animalId:id,animalName:cowName,date,condition:cond,treatment:treat,vet,status,loggedBy:currentUser?currentUser.name:'Staff'});
+  ['tr-id','tr-cond','tr-treat','tr-vet','tr-date'].forEach(f=>{const el=document.getElementById(f);if(el)el.value='';});
+  document.getElementById('tr-status').selectedIndex=0;
+  closeModal('modal-treatment');
+  showToast('✓ Treatment saved — '+id+' '+cowName);
+}
+
+// Cycle status directly in table: Ongoing → Improving → Resolved → Ongoing
+function cycleHealthStatus(btn){
+  const row = btn.closest('tr');
+  const id = row.cells[1].textContent.trim();
+  const pill = row.querySelector('.pill');
+  const cur = pill.textContent.trim();
+  const next = cur==='Ongoing' ? 'Improving' : cur==='Improving' ? 'Resolved' : 'Ongoing';
+  const cls = next==='Ongoing' ? 'p-sick' : next==='Improving' ? 'p-improving' : 'p-resolved';
+  pill.className = 'pill '+cls;
+  pill.textContent = next;
+  const cow = CATTLE.find(c=>c.id===id);
+  if(cow){
+    if(next==='Ongoing') cow.status='sick';
+    else if(next==='Resolved') cow.status = (cow.group==='D'?'dry':'lactating');
+    fbUpdateCow(cow);
+    renderCattle();
+  }
+  showToast('✓ '+id+' status → '+next);
+}
+
+/* ── Breeding status change + hide non-milking cows in log ── */
+function cycleBreedingStatus(btn){
+  const row = btn.closest('tr');
+  const id = row.cells[1].textContent.trim();
+  const pill = row.querySelector('.pill');
+  const cur = pill.textContent.trim();
+  const seq = ['Pregnant','Overdue','Calved','Open'];
+  let idx = seq.indexOf(cur);
+  if(idx===-1) idx=0;
+  const next = seq[(idx+1)%seq.length];
+  const clsMap = {Pregnant:'p-pregnant',Overdue:'p-sick',Calved:'p-lactating',Open:'p-dry'};
+  pill.className = 'pill '+clsMap[next];
+  pill.textContent = next;
+  const cow = CATTLE.find(c=>c.id===id);
+  if(cow){
+    if(next==='Calved') cow.status='lactating';
+    else if(next==='Pregnant') cow.status='pregnant';
+    else if(next==='Open') cow.status='dry';
+    fbUpdateCow(cow);
+    renderCattle();
+  }
+  showToast('✓ '+id+' breeding status → '+next);
+  // Re-apply whichever filter is currently active so the row hides/shows correctly
+  const activeBtn=document.querySelector('#breeding-filters .fbtn.active');
+  if(activeBtn) filterBreedingRows(activeBtn, activeBtn.dataset.mode||'all');
+}
+
+function filterBreedingRows(btn,mode){
+  btn.dataset.mode = mode;
+  document.querySelectorAll('#breeding-filters .fbtn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  document.querySelectorAll('#breeding-body tr').forEach(tr=>{
+    const id = tr.cells[1]?.textContent.trim();
+    const cow = CATTLE.find(c=>c.id===id);
+    const pillText = tr.querySelector('.pill')?.textContent.trim()||'';
+    let show=true;
+    if(mode==='all') show=true;
+    else if(mode==='milking') show = cow ? cow.status==='lactating' : false;
+    else if(mode==='nonmilking') show = cow ? cow.status!=='lactating' : true;
+    else show = pillText===mode;
+    tr.style.display = show ? '' : 'none';
+  });
+}
+
+/* ── Feed Log ── */
+function addFeedLog(){
+  const date = document.getElementById('fl-date').value;
+  if(!date){ showToast('⚠ Please select a date'); return; }
+  const vals = {
+    grpA:   document.getElementById('fl-a').value || '504',
+    grpB:   document.getElementById('fl-b').value || '490',
+    grpC:   document.getElementById('fl-c').value || '260',
+    grpD:   document.getElementById('fl-d').value || '252',
+    bulling:document.getElementById('fl-bulling').value || '–',
+    heifer: document.getElementById('fl-heifer').value || '–',
+    calf:   document.getElementById('fl-calf').value || '–',
+    calfMilk:document.getElementById('fl-calfmilk').value || '–',
+    hay:    document.getElementById('fl-hay').value || '736',
+    min:    document.getElementById('fl-min').value || '7.6',
+  };
+  const dateDisplay = new Date(date).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
+  const tr = document.createElement('tr');
+  tr.innerHTML=`<td>${dateDisplay}</td><td>${vals.grpA}</td><td>${vals.grpB}</td><td>${vals.grpC}</td><td>${vals.grpD}</td><td>${vals.bulling}</td><td>${vals.heifer}</td><td>${vals.calf}</td><td>${vals.calfMilk}</td><td>${vals.hay}</td><td>${vals.min}</td><td>${currentUser?currentUser.name:'Staff'}</td>`;
+  document.getElementById('feed-body').prepend(tr);
+  fbAddFeedLog({date,...vals,loggedBy:currentUser?currentUser.name:'Staff'});
+  ['fl-a','fl-b','fl-c','fl-d','fl-bulling','fl-heifer','fl-calf','fl-calfmilk','fl-hay','fl-min','fl-date'].forEach(f=>{const el=document.getElementById(f);if(el)el.value='';});
+  closeModal('modal-feed-log');
+  showToast('✓ Feed log saved for '+dateDisplay);
+}
+
+/* ── Finance Transaction ── */
+function addTransaction(){
+  const type = document.getElementById('tx-type').value;
+  const amt = parseFloat(document.getElementById('tx-amt').value)||0;
+  const desc = document.getElementById('tx-desc').value.trim();
+  const date = document.getElementById('tx-date').value;
+  if(!amt){ showToast('⚠ Please enter an amount'); return; }
+  if(!desc){ showToast('⚠ Please enter a description'); return; }
+  const isIncome = type==='Income';
+  const dateDisplay = date ? new Date(date).toLocaleDateString('en-GB',{day:'numeric',month:'short'}) : 'Today';
+  const icon = isIncome ? '🥛' : '💸';
+  const div = document.createElement('div');
+  div.className = 'tx-row';
+  div.innerHTML=`<div class="tx-icon" style="background:${isIncome?'var(--green-light)':'var(--coral-light)'}">${icon}</div>
+    <div style="flex:1">
+      <div style="font-size:12px;font-weight:500">${desc}</div>
+      <div style="font-size:10px;color:var(--muted)">${dateDisplay} · ${currentUser?currentUser.name:'Staff'}</div>
+    </div>
+    <span class="tx-amt ${isIncome?'pos':'neg'}">${isIncome?'+':'–'}KSh ${amt.toLocaleString()}</span>`;
+  const container = document.getElementById('tx-container');
+  if(container) container.prepend(div);
+  fbAddTransaction({type,amount:amt,description:desc,date,loggedBy:currentUser?currentUser.name:'Staff'});
+  ['tx-amt','tx-desc','tx-date'].forEach(f=>{const el=document.getElementById(f);if(el)el.value='';});
+  closeModal('modal-tx');
+  showToast('✓ Transaction saved — '+(isIncome?'+':'–')+'KSh '+amt.toLocaleString());
+}
+</script>
+</body>
+</html>
